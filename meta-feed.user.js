@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.6.0
+// @version      1.7.0
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁，直接藏掉看過的、露出後面還沒看的（Threads 有「查看另外 N 則串文」就先點它），比 Firefox 整頁重新載入快很多。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -258,6 +258,68 @@
       toast('已回到最上面，再滑一下就離開');
     }, true);
     addEventListener('touchend', () => { touched = true; }, { capture: true, passive: true });
+  }
+
+  // ---------- 影片快轉（1.7.0，FB／IG）----------
+  // 影片左／右三分之一點兩下 ±10 秒（中間不動：IG 點兩下是按讚）；電腦 ← → ±10 秒、[ ] 減速／加速 0.25（0.5～3 倍）
+  if (SITE === 'fb' || SITE === 'ig') {
+    let vh = null, vhT = 0;
+    const vHint = (text, x, y) => {
+      if (!vh) { vh = document.createElement('div'); vh.style.cssText = 'position:fixed;z-index:2147483647;transform:translate(-50%,-50%);padding:12px 20px;border-radius:24px;background:rgba(0,0,0,.6);color:#fff;font:600 20px/1 system-ui,sans-serif;pointer-events:none;transition:opacity .2s ease;opacity:0'; }
+      const host = document.fullscreenElement || document.body; if (vh.parentNode !== host) host.appendChild(vh);
+      vh.textContent = text; vh.style.left = x + 'px'; vh.style.top = y + 'px'; vh.style.opacity = '1';
+      clearTimeout(vhT); vhT = setTimeout(() => { vh.style.opacity = '0'; }, 700);
+    };
+    const inR = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    const videoAt = (x, y) => [...document.querySelectorAll('video')].find(v => { const r = v.getBoundingClientRect(); return r.width > 80 && r.height > 80 && inR(r, x, y); });
+    const mainVideo = () => {   // 按鍵控制的對象：正在播的、畫面上露最多的那支
+      let best = null, bestA = 0;
+      document.querySelectorAll('video').forEach(v => {
+        const r = v.getBoundingClientRect();
+        const a = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+        const score = a * (v.paused ? 1 : 4);
+        if (score > bestA) { bestA = score; best = v; }
+      });
+      return best;
+    };
+    const seekBy = (v, d) => { v.currentTime = Math.max(0, Math.min(isFinite(v.duration) ? v.duration : 1e9, v.currentTime + d)); };
+    addEventListener('keydown', e => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      const t = e.target; if (t && t.closest && t.closest('input,textarea,[contenteditable=""],[contenteditable="true"]')) return;
+      if (!['ArrowLeft', 'ArrowRight', '[', ']'].includes(e.key)) return;
+      const v = mainVideo(); if (!v) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      const r = v.getBoundingClientRect(), cy = r.top + r.height / 2;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const left = e.key === 'ArrowLeft'; seekBy(v, left ? -10 : 10);
+        vHint(left ? '−10 秒' : '+10 秒', left ? r.left + r.width / 4 : r.left + r.width * 3 / 4, cy);
+      } else {
+        const r2 = Math.round(Math.max(0.5, Math.min(3, v.playbackRate + (e.key === ']' ? 0.25 : -0.25))) * 100) / 100;
+        v.playbackRate = r2; v.defaultPlaybackRate = r2;
+        vHint(r2 + ' 倍速', r.left + r.width / 2, cy);
+      }
+    }, true);
+    let last = { t: 0, x: 0, y: 0 };
+    addEventListener('click', e => {
+      const v = videoAt(e.clientX, e.clientY); if (!v) return;
+      const r = v.getBoundingClientRect(), third = (e.clientX - r.left) / r.width;
+      const now = Date.now(), near = Math.abs(e.clientX - last.x) < 60 && Math.abs(e.clientY - last.y) < 60;
+      if (now - last.t < 350 && near && (third < 1 / 3 || third > 2 / 3)) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        const left = third < 1 / 3; seekBy(v, left ? -10 : 10);
+        const was = last.wasPaused;   // 第一下網站可能切了播放／暫停，切回來
+        [0, 300, 600].forEach(ms => setTimeout(() => { if (v.paused !== was) (was ? v.pause() : v.play().catch(() => {})); }, ms));
+        vHint(left ? '−10 秒' : '+10 秒', left ? r.left + r.width / 4 : r.left + r.width * 3 / 4, r.top + r.height / 2);
+        last = { t: 0, x: 0, y: 0 };
+        return;
+      }
+      last = { t: now, x: e.clientX, y: e.clientY, wasPaused: v.paused };
+    }, true);
+    addEventListener('dblclick', e => {   // 電腦點兩下：左右三分之一是快轉，不要再觸發網站自己的（全螢幕／按讚）
+      const v = videoAt(e.clientX, e.clientY); if (!v) return;
+      const r = v.getBoundingClientRect(), third = (e.clientX - r.left) / r.width;
+      if (third < 1 / 3 || third > 2 / 3) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
   }
 
   // ---------- 下拉：不重新載入，藏掉看過的 ----------
