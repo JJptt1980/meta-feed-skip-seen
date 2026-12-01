@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.7.1
+// @version      1.7.2
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁，直接藏掉看過的、露出後面還沒看的（Threads 有「查看另外 N 則串文」就先點它），比 Firefox 整頁重新載入快很多。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -210,7 +210,6 @@
   // 動態底下 FB 硬塞的大藍色按鈕。找文字剛好是這幾個字的文字節點，往上找到固定在畫面上的那層整塊藏掉。
   if (host === 'm.facebook.com') {
     const XP = ['開啟應用程式', '打开应用', '開啟 App', 'Open app', 'Open App'].map(t => `normalize-space(.)="${t}"`).join(' or ');
-    let hidBanner = false;
     setInterval(() => {
       if (!document.body) return;
       const r = document.evaluate(`//body//text()[${XP}]`, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
@@ -219,26 +218,23 @@
         let n = el;
         while (n && n !== document.body && !/fixed|sticky/.test(getComputedStyle(n).position)) n = n.parentElement;
         const box = n && n !== document.body ? n : el.closest('[role="button"],a,button') || el;
-        if (box.style.display !== 'none') { box.style.setProperty('display', 'none', 'important'); hidBanner = true; }
+        if (box.style.display !== 'none') box.style.setProperty('display', 'none', 'important');
       }
-      // 1.7.1：FB 跳「開啟應用程式」時後面還有一層全螢幕半透明暗幕，而且把整頁鎖住不能捲。只藏框會留下暗幕：
-      // 整頁變暗、點不動（2026-12-01 X200 Pro 網頁 App 的「黑色遮罩」）。藏過框之後，把沒有內容的全螢幕暗幕也藏掉、解開捲動
-      if (hidBanner) {
-        document.querySelectorAll('body *').forEach(n => {
-          if (n.dataset.jjBackdrop || n.style.display === 'none') return;
-          const cs = getComputedStyle(n);
-          if (cs.position !== 'fixed' || (n.innerText || '').trim()) return;
-          const r = n.getBoundingClientRect();
-          if (r.width < innerWidth * 0.9 || r.height < innerHeight * 0.9) return;
-          const m = cs.backgroundColor.match(/rgba?\(([^)]+)\)/), a = m ? +(m[1].split(',')[3] ?? 1) : 0;
-          if (a > 0.05 && a < 0.95 && !n.querySelector('video,img,canvas,iframe')) {
-            n.dataset.jjBackdrop = '1'; n.style.setProperty('display', 'none', 'important');
-          }
-        });
-        [document.documentElement, document.body].forEach(n => {
-          if (getComputedStyle(n).overflow === 'hidden' || getComputedStyle(n).overflowY === 'hidden') n.style.setProperty('overflow', 'auto', 'important');
-        });
-      }
+      // 1.7.2：FB 跳「開啟應用程式」時，底下有一層全螢幕半透明暗幕（div.dialog-screen，role=dialog）。
+      // 腳本藏掉「開啟應用程式」那塊之後，這層暗幕還在：整頁變暗（2026-12-01 在 X200 Pro 的 Firefox 網頁 App 用遠端除錯確認）。
+      // 判斷：role=dialog、固定在畫面上、背景半透明、裡面沒有任何字 → 是空的暗幕，藏掉。真正的對話框（發文框等）一定有字，不會被藏。
+      document.querySelectorAll('[role="dialog"]').forEach(n => {
+        if (n.dataset.jjBackdrop || n.style.display === 'none') return;
+        const cs = getComputedStyle(n);
+        if (cs.position !== 'fixed' || (n.innerText || '').trim()) return;
+        const m = cs.backgroundColor.match(/rgba?\(([^)]+)\)/), a = m ? +(m[1].split(',')[3] ?? 1) : 0;
+        if (a > 0.05 && a < 0.95) {
+          n.dataset.jjBackdrop = '1'; n.style.setProperty('display', 'none', 'important');
+          [document.documentElement, document.body].forEach(x => {
+            if (getComputedStyle(x).overflow === 'hidden' || getComputedStyle(x).overflowY === 'hidden') x.style.setProperty('overflow', 'auto', 'important');
+          });
+        }
+      });
     }, 1000);
   }
 
