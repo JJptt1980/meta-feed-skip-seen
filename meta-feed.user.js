@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.7.2
-// @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁，直接藏掉看過的、露出後面還沒看的（Threads 有「查看另外 N 則串文」就先點它），比 Firefox 整頁重新載入快很多。
+// @version      1.8.0
+// @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
 // @match        https://www.instagram.com/*
@@ -383,26 +383,47 @@
     const h = innerHeight;
     return posts().filter(el => { if (el.style.display === 'none') return false; const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < h && r.height > 0; });
   }
+  // Threads 首頁鈕：已在首頁時點它，Threads 會向伺服器抓一批新的動態（不用整頁重新載入）
+  function thHomeLink() {
+    const links = [...document.querySelectorAll('a[href="/"]')];
+    return links.find(a => /首頁|首页|Home/i.test((a.getAttribute('aria-label') || '') + ' ' + [...a.querySelectorAll('[aria-label]')].map(x => x.getAttribute('aria-label')).join(' '))) || links[0];
+  }
   function refresh() {
-    // Threads 已經抓好新串文時，直接點「查看另外 N 則串文」
-    if (SITE === 'th') {
-      const s = [...document.querySelectorAll('span')].find(x => /^查看另外.*串文$/.test(x.textContent.trim()));
-      const b = s && s.closest('[role=button]');
-      if (b) { b.click(); }
-    }
     // 畫面上這幾篇算看過
     visiblePosts().forEach(el => markSeen(postId(el)));
     seen.forEach(id => hideSet.add(id));
+    let wait = 1500;
+    if (SITE === 'th') {
+      // 1.8.0：以前只藏看過的、露出頁面裡早就載好的舊串文（常是十幾小時前的），抓不到新的。
+      // 改成：有「查看另外 N 則串文」就點它；沒有就點首頁鈕，讓 Threads 抓新動態；看過的照樣藏掉。
+      const s = [...document.querySelectorAll('span')].find(x => /^查看(另外)?.{0,12}(串文|貼文)/.test(x.textContent.trim()));
+      const b = s && s.closest('[role=button],a,button');
+      const home = !b && thHomeLink();
+      if (b || home) {
+        const before = new Set(posts().map(postId).filter(Boolean));
+        (b || home).click(); wait = 8000;
+        hideSeen(true);
+        (document.scrollingElement || document.documentElement).scrollTop = 0;
+        toast('抓新串文中…');
+        waitFresh(wait, before);
+        return;
+      }
+    }
     const n = hideSeen(true);
     (document.scrollingElement || document.documentElement).scrollTop = 0;
     toast(n ? '跳過 ' + n + ' 篇看過的' : '更新中…');
-    // 1.5 秒內沒有還沒看過的貼文出現，才整頁重新載入
+    waitFresh(wait);
+  }
+  // 限時內沒有還沒看過的貼文出現，才整頁重新載入
+  // before：點首頁鈕前就在頁面上的串文，不算新的
+  function waitFresh(limit, before) {
     const t0 = Date.now();
     (function check() {
-      const fresh = visiblePosts().some(el => { const id = postId(el); return id && !seen.has(id); });
-      if (fresh) return;
-      if (Date.now() - t0 > 1500) { location.reload(); return; }
-      setTimeout(check, 150);
+      hideSeen(true);
+      const fresh = visiblePosts().some(el => { const id = postId(el); return id && !seen.has(id) && !(before && before.has(id)); });
+      if (fresh) { if (limit > 1500) toast('已更新'); return; }
+      if (Date.now() - t0 > limit) { location.reload(); return; }
+      setTimeout(check, 200);
     })();
   }
 })();
