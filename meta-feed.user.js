@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.8.0
+// @version      1.8.1
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -234,6 +234,39 @@
             if (getComputedStyle(x).overflow === 'hidden' || getComputedStyle(x).overflowY === 'hidden') x.style.setProperty('overflow', 'auto', 'important');
           });
         }
+      });
+    }, 1000);
+  }
+
+  // ---------- IG：藏「使用應用程式」底部橫幅、自動按掉「開啟通知」（1.8.0）----------
+  // 以前靠 JJ Sans 字型腳本藏橫幅，但 Firefox Beta 沒裝那支，橫幅一直擋在動態底下；這裡也做一份，哪個瀏覽器都有效。
+  if (SITE === 'ig') {
+    const APP = new Set(['使用應用程式', '開啟應用程式', '在應用程式中開啟', '使用应用', '打开应用', 'Open app', 'Use the app', 'Open in app', 'Use app']);
+    const NOTIF = /^(開啟通知|打开通知|Turn on Notifications)$/;
+    const LATER = /^(稍後再說|稍后再说|Not Now|以後再說)$/;
+    setInterval(() => {
+      if (!document.body) return;
+      const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let t = w.nextNode(); t; t = w.nextNode()) {
+        const s = t.nodeValue.trim();
+        if (!APP.has(s)) continue;
+        const el = t.parentElement;
+        if (!el || el.closest('[data-jj-app-hidden]')) continue;
+        // 往上找固定在畫面上、而且矮（只有橫幅那一條）的那層；找不到就只藏按鈕
+        let n = el, bar = null;
+        for (; n && n !== document.body; n = n.parentElement) {
+          if (/fixed|sticky/.test(getComputedStyle(n).position)) { bar = n; break; }
+        }
+        const box = bar && bar.getBoundingClientRect().height < 120 ? bar : (el.closest('button,[role="button"],a') || el);
+        box.style.setProperty('display', 'none', 'important'); box.dataset.jjAppHidden = '1';
+      }
+      // 「開啟通知」對話框：按「稍後再說」
+      document.querySelectorAll('[role="dialog"]').forEach(d => {
+        if (d.dataset.jjNotif) return;
+        const txt = [...d.querySelectorAll('h1,h2,h3,span,div')].some(x => x.children.length === 0 && NOTIF.test(x.textContent.trim()));
+        if (!txt) return;
+        const later = [...d.querySelectorAll('button,[role="button"]')].find(b => LATER.test(b.textContent.trim()));
+        if (later) { d.dataset.jjNotif = '1'; later.click(); }
       });
     }, 1000);
   }

@@ -18,13 +18,21 @@
 - @namespace 保留 jjptt.phone-cleanup，避免手機上的 Violentmonkey 當成另一支腳本而重複。
 
 ## 下一步
-- （12-05）等使用者決定：要繼續用網頁版就請他在 X200 Pro 的 Firefox 登入 FB／IG／Threads 一次，再實測、優化；不用就先擱著。
+- （12-06）手機連上後：①主 Firefox 確認 Meta 腳本只剩一份啟用、版本 1.8.1、沒有紅色除錯方塊 ②實測 IG 橫幅與「開啟通知」③Firefox Beta 字型大小改 100%，看 FB 是否不再疊字 ④考慮把「用 App 開啟鏈結」改成「永不」。
 - 使用者在 Firefox Beta 登入 Threads（IG/FB 要用再登入），試分割畫面。
 
 ## 已知問題
 - 捷徑裡的動態首頁無法用返回離開（設計如此），要從底部上滑回主畫面。
 - FB 內容幾乎一樣的兩篇可能被當成同一篇。
 - 手機裡沒有還沒看過的貼文時，還是要整頁重新載入（2 秒以上）。
+
+## 2026-12-06 1.8.1 IG 藏橫幅＋關通知；找出 FB 疊字原因
+- 使用者 12-05 晚說最在乎：①Firefox Beta 的 Threads 拉到最上面更新不到沒看過的文章 ②Firefox IG、FB 捷徑版面不好看 ③腳本更新要全平台同步。
+- 1.8.0（11b28d1）：Threads 下拉改成點首頁鈕讓 Threads 抓新動態，X200 Pro Firefox Beta 實測約 2 秒換新串文。
+- 1.8.1：IG 藏「使用應用程式」底部橫幅（以前靠 JJ Sans 腳本，Firefox Beta 沒裝）、「開啟通知」自動按「稍後再說」。程式寫好、手機斷線沒實測；先推是為了蓋掉手機上的除錯版（見下）。
+- FB 疊字原因（實測）：主 Firefox「輔助功能 → 字型大小」設成 130%（自動調整關），Firefox 是把整頁放大（devicePixelRatio 4.29、網頁寬只剩 294），FB 手機版每段文字框高度寫死（例 TextArea h=63px、「查看更多」絕對定位），字放大就溢出互相疊。已把主 Firefox 改成 100%；Firefox Beta 還沒改。腳本改不了這個（不是 CSS 字級，是整頁縮放）。
+- **出包**：測 FB 用的除錯版（1.8.0.3，畫面中間紅色方塊）被裝進主 Firefox 的篡改猴和 Violentmonkey，使用者看到「版面都是錯的」一部分是它。12-06 已推 1.8.1（版本號較高），各管理器自動更新時會蓋掉。主 Firefox 的篡改猴裡這支被我停用、裡面是 1.8.1；Violentmonkey 那份可能還是 1.8.0.3 且啟用中——手機連上後要確認只剩一份啟用、而且是 1.8.1。
+- 其他：X200 Pro 的 USB 預設改成傳檔案（svc usb setScreenUnlockedFunctions mtp，dumpsys usb 顯示 MTP）。Firefox「用 App 開啟鏈結」是「開啟前詢問」，開捷徑常跳「要用 App 開嗎」。
 
 ## 2026-12-05 優化前實地檢查（沒改程式）
 - X200 Pro：主 Firefox 和 Firefox Beta 的 FB、IG、Threads 全都是登出狀態（FB／IG 停在「繼續」選帳號頁，Threads 是未登入首頁）；手機使用紀錄顯示使用者這陣子都用官方 App（FB App 今天 19:41 還在用、IG 08:56、Threads 11:21）。
