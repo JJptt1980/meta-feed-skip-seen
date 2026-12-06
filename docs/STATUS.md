@@ -18,7 +18,6 @@
 - @namespace 保留 jjptt.phone-cleanup，避免手機上的 Violentmonkey 當成另一支腳本而重複。
 
 ## 下一步
-- 考慮把兩個 Firefox 的「用 App 開啟鏈結」改成「永不」（開捷徑常跳「要用 Instagram 應用程式開啟嗎」）。
 - 主 Firefox Violentmonkey 裡停用中的 Meta 可能還是 1.8.0.3 除錯版，日後要用 VM 時先更新或刪掉。
 - 使用者在 Firefox Beta 登入 Threads（IG/FB 要用再登入），試分割畫面。
 
@@ -31,6 +30,7 @@
 - 主 Firefox：紅色除錯方塊已不見；Meta 只留篡改猴 1.8.1 一份啟用（Violentmonkey 那份停用中，「符合的腳本 0/3」）。FB 字型 100% 後捲兩頁，看圖 AI 判定無疊字、無紅框。
 - Firefox Beta：字型大小本來就是 100%。VM 裡 Meta 還是 1.8.0（自動更新還沒跑），手動按「更新」到 1.8.1。
 - IG（Beta 捷徑）：1.8.1 後「使用應用程式」底部橫幅藏掉了（畫面結構裡找不到這幾個字，捲動後也沒回來）。「開啟通知」這次沒跳出來，沒測到。
+- 兩個 Firefox 的「設定 → 用 App 開啟鏈結」都改成「永不」（主 Firefox 本來就是），開 IG 捷徑再下拉不再跳「要用 Instagram 應用程式開啟嗎」。
 
 ## 2026-12-06 1.8.1 IG 藏橫幅＋關通知；找出 FB 疊字原因
 - 使用者 12-05 晚說最在乎：①Firefox Beta 的 Threads 拉到最上面更新不到沒看過的文章 ②Firefox IG、FB 捷徑版面不好看 ③腳本更新要全平台同步。
