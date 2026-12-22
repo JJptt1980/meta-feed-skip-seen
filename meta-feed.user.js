@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.10.2
+// @version      1.10.3
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -70,6 +70,8 @@
     try { localStorage.setItem('jjLayout', layout); } catch (e) {}
     history.replaceState(history.state, '', location.pathname + location.search);
   }
+  // 1.10.3：只改 # 不會重新載入頁面，所以聽 hashchange，有 jjLayout 就重新載入套用
+  addEventListener('hashchange', () => { if (/jjLayout=[AB0]/.test(location.hash)) location.reload(); });
   const L = LAYOUTS[layout];
   if (L && !FB_DESKTOP) {
     const P = SITE === 'th' ? '[data-pagelet^="threads_feed_"]' : SITE === 'ig' ? 'article' : '[data-tracking-duration-id]';
