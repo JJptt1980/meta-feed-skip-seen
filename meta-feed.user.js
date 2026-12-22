@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.14.1
+// @version      1.14.2
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -113,7 +113,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.14.1 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.14.2 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -277,8 +277,9 @@
     if (!btn) {
       btn = document.createElement('div');
       btn.textContent = '↻'; btn.setAttribute('role', 'button'); btn.setAttribute('aria-label', '更新動態');
+      // 1.14.2：top 12→76px，不再蓋住 Threads 標題列 logo（使用者 12-22 回報重疊）
       // 1.12.0：縮小、不蓋字——平常藏起來，往上捲（想回頂端）時才浮出來，停 2.5 秒自己淡出；在最上面時下拉就能更新，不顯示
-      btn.style.cssText = 'position:fixed;left:50%;top:12px;margin-left:-18px;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font:20px/36px system-ui,sans-serif;text-align:center;z-index:2147483646;touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.4);transition:opacity .2s,transform .2s;opacity:0;transform:translateY(-48px);pointer-events:none';
+      btn.style.cssText = 'position:fixed;left:50%;top:76px;margin-left:-18px;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font:20px/36px system-ui,sans-serif;text-align:center;z-index:2147483646;touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.4);transition:opacity .2s,transform .2s;opacity:0;transform:translateY(-48px);pointer-events:none';
       let lastY = 0, hideT = 0;
       addEventListener('scroll', () => {
         const y = (document.scrollingElement || document.documentElement).scrollTop;
