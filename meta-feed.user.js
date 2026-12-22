@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.10.3
+// @version      1.11.0
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -56,18 +56,19 @@
     return el;
   }
   addStyle('[data-jj-seen-hidden],[data-jj-ad]{display:none!important}');
-  // 1.10.0：版面 A（緊湊）／B（寬鬆），數字照 Gemini 看改前截圖給的建議；預設「原本」，選單切換
+  // 1.10.0：版面 A（緊湊）／B（寬鬆），數字照 Gemini 看改前截圖給的建議；預設 A（1.11.0 起），選單切換
   const LAYOUTS = {
     A: { fs: 14, lh: 1.4, gap: 12, pad: 12, sub: '#777', line: '0.5px solid #262626' },
     B: { fs: 16, lh: 1.7, gap: 24, pad: 16, sub: '#999', line: 'none' },
   };
-  let layout = '';
-  try { layout = localStorage.getItem('jjLayout') || ''; } catch (e) {}
+  // 1.11.0：使用者 12-22 選 A 緊湊當預設；要原本就用選單或網址 #jjLayout=0（存成 '0'）
+  let layout = 'A';
+  try { const v = localStorage.getItem('jjLayout'); if (v !== null) layout = v === '0' ? '' : v; } catch (e) {}
   // 1.10.2：網址後面加 #jjLayout=A／B／0 也能切版面（0＝原本），切完把 # 拿掉
   const hm = location.hash.match(/jjLayout=([AB0])/);
   if (hm) {
     layout = hm[1] === '0' ? '' : hm[1];
-    try { localStorage.setItem('jjLayout', layout); } catch (e) {}
+    try { localStorage.setItem('jjLayout', hm[1]); } catch (e) {}
     history.replaceState(history.state, '', location.pathname + location.search);
   }
   // 1.10.3：只改 # 不會重新載入頁面，所以聽 hashchange，有 jjLayout 就重新載入套用
@@ -86,7 +87,7 @@
   if (typeof GM_registerMenuCommand === 'function') {
     const nextLayout = { '': 'A', A: 'B', B: '' }[layout] || '';
     GM_registerMenuCommand('版面：' + ({ '': '原本', A: 'A 緊湊', B: 'B 寬鬆' }[layout] || '原本') + ' → 換成 ' + ({ '': '原本', A: 'A 緊湊', B: 'B 寬鬆' }[nextLayout]), () => {
-      try { localStorage.setItem('jjLayout', nextLayout); } catch (e) {}
+      try { localStorage.setItem('jjLayout', nextLayout || '0'); } catch (e) {}
       location.reload();
     });
     GM_registerMenuCommand(showBtn ? '隱藏更新鈕' : '顯示更新鈕', () => {
