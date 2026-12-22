@@ -1,6 +1,7 @@
 # STATUS
 
 ## 目前進度
+- 2026-12-22 21:24 主 Firefox 重複已解：VM 那份 Meta 腳本關掉（VM 小視窗顯示 0/3），只剩篡改猴 1.14.1，#jjDebug 顯示 v1.14.1、內文 18px。
 - 2026-12-22 21:14 1.14.1：使用者說 1.5 倍太大，改 1.2 倍（15→18px）。X200 Pro 兩個 Firefox 都已更新、實測：主 Firefox 18px、Beta 16.8px（Beta 原本 14px）。更新招：raw 網址用 commit hash（避開 GitHub raw 5 分鐘快取）＋?v= 亂數，安裝頁按「更新」。疑點：主 Firefox 診斷黃條寫 v1.14.0 但字是 1.2 倍 → 主 Firefox 可能篡改猴（1.14.1）和 VM（1.14.0）兩份同時在跑，要進管理器停掉一份。
 - 2026-12-22 21:10 Firefox Beta 也到 1.14.0（開 raw 網址加 ?t= 亂數 → 安裝頁按「更新」，1.9.0→1.14.0）：Threads 內文 14px→21px、layout=A。待查：Beta Threads 右下角還有一顆圓形 ↻（1.12.0 起本腳本的 ↻ 已移到上方中間、預設隱藏），可能是 Beta 裡另一份舊腳本。
 - 2026-12-22 21:08 1.14.0 在 X200 Pro 主 Firefox 生效：#jjDebug 顯示 layout=A、Threads 內文 15px→22.5px。1.13.0 的 CSS 字級在手機上沒套到（原因沒查清，改成 JS 照原本字級放大 1.5 倍，記 data-jj-fs，繼承自已放大父元素的不重放）。更新方法：主 Firefox 開 raw 網址（加 ?t= 亂數），Violentmonkey 會自己顯示「腳本已更新」——主 Firefox 實際在跑的是 VM 那份（不是 12-06 記的篡改猴）；篡改猴自動更新 25 分鐘內沒動。Firefox Beta 還沒更新。
