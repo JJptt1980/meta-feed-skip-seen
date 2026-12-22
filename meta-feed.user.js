@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.13.0
+// @version      1.13.1
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -81,6 +81,27 @@
       P + '{padding-left:' + L.pad + 'px!important;padding-right:' + L.pad + 'px!important;margin-bottom:' + L.gap + 'px!important;border-bottom:' + L.line + '!important}' +
       P + ' span[dir="auto"],' + P + ' div[dir="auto"]{font-size:' + L.fs + 'px!important;line-height:' + L.lh + '!important}' +
       P + ' time,' + P + ' abbr{color:' + L.sub + '!important}');
+  }
+  // 1.13.1：網址加 #jjDebug，6 秒後在畫面上方顯示診斷（找到幾篇、內文元素與字級），方便在手機上查
+  if (/jjDebug/.test(location.hash)) {
+    setTimeout(() => {
+      const ps = posts();
+      const p0 = ps.find(x => x.textContent.length > 40);
+      let info = 'v1.13.1 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      if (p0) {
+        const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
+        for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
+        const ch = [];
+        for (let n = best && best.parentElement; n && n !== p0 && ch.length < 4; n = n.parentElement)
+          ch.push(n.tagName + (n.getAttribute('dir') ? '[dir]' : '') + ':' + getComputedStyle(n).fontSize);
+        info += ' | ' + ch.join('<');
+      }
+      const d = document.createElement('div');
+      d.textContent = info;
+      d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#ff0;color:#000;font:14px/1.3 monospace;padding:6px;word-break:break-all';
+      document.body.appendChild(d);
+      setTimeout(() => d.remove(), 15000);
+    }, 6000);
   }
   let showBtn = true;
   try { showBtn = localStorage.getItem('jjRefreshBtn') !== '0'; } catch (e) {}
