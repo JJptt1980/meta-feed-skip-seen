@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.10.0
+// @version      1.10.1
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -48,9 +48,14 @@
   try { paused = localStorage.getItem('jjSeenPaused') === '1'; showAds = localStorage.getItem('jjShowAds') === '1'; } catch (e) {}
 
   // 1.9.0：藏起來的用 CSS 規則，屬性一加上去當下就不畫，不會先冒出來
-  const hideCss = document.createElement('style');
-  hideCss.textContent = '[data-jj-seen-hidden],[data-jj-ad]{display:none!important}';
-  (document.head || document.documentElement).appendChild(hideCss);
+  // 1.10.1：document-start 時 head、甚至 <html> 可能還沒出來（無頭 Chromium 會這樣），等到有再插
+  function addStyle(text) {
+    const el = document.createElement('style');
+    el.textContent = text;
+    (function put() { const p = document.head || document.documentElement; if (p) p.appendChild(el); else setTimeout(put, 0); })();
+    return el;
+  }
+  addStyle('[data-jj-seen-hidden],[data-jj-ad]{display:none!important}');
   // 1.10.0：版面 A（緊湊）／B（寬鬆），數字照 Gemini 看改前截圖給的建議；預設「原本」，選單切換
   const LAYOUTS = {
     A: { fs: 14, lh: 1.4, gap: 12, pad: 12, sub: '#777', line: '0.5px solid #262626' },
@@ -61,12 +66,10 @@
   const L = LAYOUTS[layout];
   if (L && !FB_DESKTOP) {
     const P = SITE === 'th' ? '[data-pagelet^="threads_feed_"]' : SITE === 'ig' ? 'article' : '[data-tracking-duration-id]';
-    const css = document.createElement('style');
-    css.textContent =
+    addStyle(
       P + '{padding-left:' + L.pad + 'px!important;padding-right:' + L.pad + 'px!important;margin-bottom:' + L.gap + 'px!important;border-bottom:' + L.line + '!important}' +
       P + ' span[dir="auto"],' + P + ' div[dir="auto"]{font-size:' + L.fs + 'px!important;line-height:' + L.lh + '!important}' +
-      P + ' time,' + P + ' abbr{color:' + L.sub + '!important}';
-    (document.head || document.documentElement).appendChild(css);
+      P + ' time,' + P + ' abbr{color:' + L.sub + '!important}');
   }
   let showBtn = true;
   try { showBtn = localStorage.getItem('jjRefreshBtn') !== '0'; } catch (e) {}
