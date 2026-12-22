@@ -1,6 +1,7 @@
 # STATUS
 
 ## 目前進度
+- 2026-12-22 21:42 1.14.2：↻ 從 top:12px 移到 76px（使用者說 Beta Threads 的 ↻ 跟圖示重疊＝蓋到 Threads logo）。Beta 也把 VM 的 Meta、JJ Sans 兩份關掉（只留篡改猴），右下角那顆舊 ↻ 跟著消失。兩個 Firefox 都已裝 1.14.2，截圖確認 ↻ 在標題列下方、不蓋 logo。
 - 2026-12-22 21:24 主 Firefox 重複已解：VM 那份 Meta 腳本關掉（VM 小視窗顯示 0/3），只剩篡改猴 1.14.1，#jjDebug 顯示 v1.14.1、內文 18px。
 - 2026-12-22 21:14 1.14.1：使用者說 1.5 倍太大，改 1.2 倍（15→18px）。X200 Pro 兩個 Firefox 都已更新、實測：主 Firefox 18px、Beta 16.8px（Beta 原本 14px）。更新招：raw 網址用 commit hash（避開 GitHub raw 5 分鐘快取）＋?v= 亂數，安裝頁按「更新」。疑點：主 Firefox 診斷黃條寫 v1.14.0 但字是 1.2 倍 → 主 Firefox 可能篡改猴（1.14.1）和 VM（1.14.0）兩份同時在跑，要進管理器停掉一份。
 - 2026-12-22 21:10 Firefox Beta 也到 1.14.0（開 raw 網址加 ?t= 亂數 → 安裝頁按「更新」，1.9.0→1.14.0）：Threads 內文 14px→21px、layout=A。待查：Beta Threads 右下角還有一顆圓形 ↻（1.12.0 起本腳本的 ↻ 已移到上方中間、預設隱藏），可能是 Beta 裡另一份舊腳本。
