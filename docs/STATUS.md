@@ -1,6 +1,7 @@
 # STATUS
 
 ## 目前進度
+- 2026-12-22 晚 1.13.0：版面 A 內文 14→21px（使用者在主 Firefox Threads 捷徑看到說字太小、要大 50%）。手機版本：主 Firefox 篡改猴 1.12.0（20:03 手動更新，1.13.0 還沒上）、主 Firefox VM 有一份停用的備份、Firefox Beta VM 1.11.0。從電腦叫手機開 raw 安裝網址很不穩：兩個管理器搶著接、VM 安裝頁常整頁空白、在頂端往下捲會觸發 Firefox 重新整理；只有一次在篡改猴頁捲到「更新」按鈕按成功。之後靠管理器自動更新。實測主 Firefox 四捷徑（20:11）：IG、FB、Threads 都登入、沒看到贊助貼文、Threads 已是版面 A；酷澎捷徑開 8 秒還是白畫面，待查。
 - 2026-12-22 1.12.0：↻ 更新鈕縮小（36px）、改到頂端中間，往上捲（離頂 300px 以上）才浮出、2.5 秒淡出，不再蓋貼文字；健檢三站正常。X200 Pro Firefox Beta 還是 1.11.0：從電腦叫手機開安裝網址時 VM 安裝頁空白、這次找不到 VM 分頁，裝不上；之前 1.10.2 是 VM 自己從 raw GitHub 自動更新上去的，等它自動更新。FB 登入頁已在 Beta 打開，等使用者輸入密碼。
 - 2026-12-22 1.10.0～1.11.0：版面 A 緊湊（14px、行距 1.4、間距 12px、細分隔線）／B 寬鬆（16px、1.7、24px），數字是 Gemini 看改前截圖給的；使用者看 X200 Pro Firefox Beta 實機對照圖選 A，1.11.0 起預設 A。切換：Violentmonkey 選單，或網址加 #jjLayout=A／B／0（0＝原本；1.10.3 起只改 # 也會重新載入）。1.10.1 修健檢 appendChild null（document-start 時 head／html 還沒出來）。坑：Firefox 用 am start 開同網址只改 # 不會重新載入；VM 安裝頁在背景分頁會整頁空白，切過去按 Ctrl+Enter（input keycombination 113 66）才畫出來。
 - 2026-12-22 1.9.0（使用者：版面醜、重整麻煩、一直閃）：①看過的／廣告在 MutationObserver 回呼裡就藏（繪製前），另加 CSS 規則 [data-jj-seen-hidden],[data-jj-ad]{display:none!important}，不再先冒出來再消失；②永不整頁重新載入，等不到新貼文只提示「目前沒有新貼文」；③FB、IG 下拉也點站內首頁鈕讓網站抓新貼文（Threads 原本就這樣）；④右下角 ↻ 更新鈕（首頁動態才出現，選單可關）。同日 JJSans-download 字型腳本 1.4.0：字型載好才顯示文字（最多等 600ms）。只過 node --check，X200 Pro 實機還沒測（使用者正在用手機，排隊中）。改前：Firefox Beta 的 IG、Threads 有登入，FB 登出；開頁約 3 秒才出內容。
