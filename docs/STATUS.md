@@ -1,6 +1,7 @@
 # STATUS
 
 ## 目前進度
+- 2026-12-22 21:56 1.15.0：使用者在 Beta Threads 說頭像縮 10%、拖動不順。頭像 transform:scale(.9)（Beta 實測 36px→32.4px）；MutationObserver 原本每次變動就跑 hideAds／hideSeen／scaleText 三遍（每遍讀全部貼文 textContent），改成 rAF 合併、至少隔 100ms。拖動順不順要使用者手感確認。兩個 Firefox 都按了更新（Beta 已確認 v1.15.0）。
 - 2026-12-22 21:42 1.14.2：↻ 從 top:12px 移到 76px（使用者說 Beta Threads 的 ↻ 跟圖示重疊＝蓋到 Threads logo）。Beta 也把 VM 的 Meta、JJ Sans 兩份關掉（只留篡改猴），右下角那顆舊 ↻ 跟著消失。兩個 Firefox 都已裝 1.14.2，截圖確認 ↻ 在標題列下方、不蓋 logo。
 - 2026-12-22 21:24 主 Firefox 重複已解：VM 那份 Meta 腳本關掉（VM 小視窗顯示 0/3），只剩篡改猴 1.14.1，#jjDebug 顯示 v1.14.1、內文 18px。
 - 2026-12-22 21:14 1.14.1：使用者說 1.5 倍太大，改 1.2 倍（15→18px）。X200 Pro 兩個 Firefox 都已更新、實測：主 Firefox 18px、Beta 16.8px（Beta 原本 14px）。更新招：raw 網址用 commit hash（避開 GitHub raw 5 分鐘快取）＋?v= 亂數，安裝頁按「更新」。疑點：主 Firefox 診斷黃條寫 v1.14.0 但字是 1.2 倍 → 主 Firefox 可能篡改猴（1.14.1）和 VM（1.14.0）兩份同時在跑，要進管理器停掉一份。
