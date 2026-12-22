@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.12.0
+// @version      1.13.0
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -58,7 +58,8 @@
   addStyle('[data-jj-seen-hidden],[data-jj-ad]{display:none!important}');
   // 1.10.0：版面 A（緊湊）／B（寬鬆），數字照 Gemini 看改前截圖給的建議；預設 A（1.11.0 起），選單切換
   const LAYOUTS = {
-    A: { fs: 14, lh: 1.4, gap: 12, pad: 12, sub: '#777', line: '0.5px solid #262626' },
+    A: { fs: 21, lh: 1.4, // 1.13.0：使用者嫌字小，14→21（+50%）
+     gap: 12, pad: 12, sub: '#777', line: '0.5px solid #262626' },
     B: { fs: 16, lh: 1.7, gap: 24, pad: 16, sub: '#999', line: 'none' },
   };
   // 1.11.0：使用者 12-22 選 A 緊湊當預設；要原本就用選單或網址 #jjLayout=0（存成 '0'）
