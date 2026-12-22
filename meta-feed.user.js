@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.8.1
+// @version      1.9.0
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -47,7 +47,18 @@
   let paused = false, showAds = false;
   try { paused = localStorage.getItem('jjSeenPaused') === '1'; showAds = localStorage.getItem('jjShowAds') === '1'; } catch (e) {}
 
+  // 1.9.0：藏起來的用 CSS 規則，屬性一加上去當下就不畫，不會先冒出來
+  const hideCss = document.createElement('style');
+  hideCss.textContent = '[data-jj-seen-hidden],[data-jj-ad]{display:none!important}';
+  (document.head || document.documentElement).appendChild(hideCss);
+  let showBtn = true;
+  try { showBtn = localStorage.getItem('jjRefreshBtn') !== '0'; } catch (e) {}
+
   if (typeof GM_registerMenuCommand === 'function') {
+    GM_registerMenuCommand(showBtn ? '隱藏更新鈕' : '顯示更新鈕', () => {
+      try { localStorage.setItem('jjRefreshBtn', showBtn ? '0' : '1'); } catch (e) {}
+      location.reload();
+    });
     GM_registerMenuCommand('清除看過的記錄', () => {
       seen.clear(); seenList = []; hideSet.clear();
       try { localStorage.removeItem(KEY); } catch (e) {}
@@ -176,7 +187,25 @@
 
   // 打開頁面時藏掉的篇數，累計後提示一次
   let loadHidden = 0, loadAds = 0, loadToastTimer = 0;
+  let btn;
+  function refreshBtn() {
+    const want = showBtn && !FB_DESKTOP && isFeed() && document.body;
+    if (!want) { if (btn) btn.style.display = 'none'; return; }
+    if (!btn) {
+      btn = document.createElement('div');
+      btn.textContent = '↻'; btn.setAttribute('role', 'button'); btn.setAttribute('aria-label', '更新動態');
+      btn.style.cssText = 'position:fixed;right:16px;bottom:96px;width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font:24px/44px system-ui,sans-serif;text-align:center;z-index:2147483646;touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer';
+      btn.addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation();
+        (document.scrollingElement || document.documentElement).scrollTop = 0;
+        refresh();
+      });
+    }
+    if (!btn.isConnected) document.body.appendChild(btn);
+    btn.style.display = '';
+  }
   function tick() {
+    refreshBtn();
     const a = hideAds();
     watch();
     const n = hideSeen();
@@ -189,7 +218,7 @@
     }
   }
   // 網頁一直在變（載入、捲動），最多每 200ms 檢查一次，不要每一格畫面都檢查
-  const mo = new MutationObserver(() => { if (!mo.pending) { mo.pending = true; setTimeout(() => { mo.pending = false; tick(); }, 200); } });
+  const mo = new MutationObserver(() => { hideAds(); hideSeen(); if (!mo.pending) { mo.pending = true; setTimeout(() => { mo.pending = false; tick(); }, 200); } });
   function start() { mo.observe(document.documentElement, { childList: true, subtree: true }); tick(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
@@ -421,11 +450,32 @@
     const links = [...document.querySelectorAll('a[href="/"]')];
     return links.find(a => /首頁|首页|Home/i.test((a.getAttribute('aria-label') || '') + ' ' + [...a.querySelectorAll('[aria-label]')].map(x => x.getAttribute('aria-label')).join(' '))) || links[0];
   }
+  function igHomeLink() {
+    const links = [...document.querySelectorAll('a[href="/"]')];
+    return links.find(a => /首頁|首页|Home/i.test((a.getAttribute('aria-label') || '') + ' ' + [...a.querySelectorAll('[aria-label]')].map(x => x.getAttribute('aria-label')).join(' '))) || links[0] || null;
+  }
+  function fbHomeLink() {
+    if (FB_DESKTOP) return null;
+    return document.querySelector('a[href="/"], a[href^="/home.php"], [aria-label*="首頁"]');
+  }
   function refresh() {
     // 畫面上這幾篇算看過
     visiblePosts().forEach(el => markSeen(postId(el)));
     seen.forEach(id => hideSet.add(id));
     let wait = 1500;
+    if (SITE !== 'th') {
+      // 1.9.0：FB、IG 也點站內首頁鈕，讓網站自己抓新貼文，不整頁重新載入
+      const home = SITE === 'ig' ? igHomeLink() : fbHomeLink();
+      if (home) {
+        const before = new Set(posts().map(postId).filter(Boolean));
+        home.click();
+        hideSeen(true);
+        (document.scrollingElement || document.documentElement).scrollTop = 0;
+        toast('抓新貼文中…');
+        waitFresh(8000, before);
+        return;
+      }
+    }
     if (SITE === 'th') {
       // 1.8.0：以前只藏看過的、露出頁面裡早就載好的舊串文（常是十幾小時前的），抓不到新的。
       // 改成：有「查看另外 N 則串文」就點它；沒有就點首頁鈕，讓 Threads 抓新動態；看過的照樣藏掉。
@@ -455,7 +505,7 @@
       hideSeen(true);
       const fresh = visiblePosts().some(el => { const id = postId(el); return id && !seen.has(id) && !(before && before.has(id)); });
       if (fresh) { if (limit > 1500) toast('已更新'); return; }
-      if (Date.now() - t0 > limit) { location.reload(); return; }
+      if (Date.now() - t0 > limit) { toast('目前沒有新貼文'); return; }
       setTimeout(check, 200);
     })();
   }
