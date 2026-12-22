@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.14.2
+// @version      1.15.0
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -59,7 +59,7 @@
   // 1.10.0：版面 A（緊湊）／B（寬鬆），數字照 Gemini 看改前截圖給的建議；預設 A（1.11.0 起），選單切換
   const LAYOUTS = {
     // 1.14.0：字改成「照原本大小放大幾倍」（JS 逐一調），不再猜網站用哪個元素放內文
-    A: { scale: 1.2, lh: 1.4, // 使用者 12-22：1.5 倍太大，改 1.2 倍
+    A: { scale: 1.2, avatar: 0.9, lh: 1.4, // 使用者 12-22：1.5 倍太大，改 1.2 倍
      gap: 12, pad: 12, sub: '#777', line: '0.5px solid #262626' },
     B: { scale: 1.07, lh: 1.7, gap: 24, pad: 16, sub: '#999', line: 'none' },
   };
@@ -80,7 +80,9 @@
     const P = SITE === 'th' ? '[data-pagelet^="threads_feed_"]' : SITE === 'ig' ? 'article' : '[data-tracking-duration-id]';
     addStyle(
       P + '{padding-left:' + L.pad + 'px!important;padding-right:' + L.pad + 'px!important;margin-bottom:' + L.gap + 'px!important;border-bottom:' + L.line + '!important}' +
-      P + ' time,' + P + ' abbr{color:' + L.sub + '!important}');
+      P + ' time,' + P + ' abbr{color:' + L.sub + '!important}' +
+      // 1.15.0：頭像縮小 10%（使用者 12-22）
+      P + ' img[alt*="大頭貼照"],' + P + ' img[alt*="profile picture" i]{transform:scale(' + (L.avatar || 1) + ')}');
   }
   // 每篇貼文裡「自己有字」的元素，照目前字級放大 L.scale 倍（只調一次，記 data-jj-fs）
   // 子元素若只是繼承已放大過的父元素字級，就不再放大，避免越放越大
@@ -113,7 +115,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.14.2 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.15.0 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -121,6 +123,8 @@
         for (let n = best && best.parentElement; n && n !== p0 && ch.length < 4; n = n.parentElement)
           ch.push(n.tagName + (n.getAttribute('dir') ? '[dir]' : '') + ':' + getComputedStyle(n).fontSize);
         info += ' | ' + ch.join('<');
+        const av = p0.querySelector('img[alt*="大頭貼照"],img[alt*="profile picture" i]');
+        if (av) { const r = av.getBoundingClientRect(); info += ' | 頭像 ' + av.offsetWidth + 'px→' + r.width.toFixed(1) + 'px'; }
       }
       const d = document.createElement('div');
       d.textContent = info;
@@ -315,7 +319,20 @@
     }
   }
   // 網頁一直在變（載入、捲動），最多每 200ms 檢查一次，不要每一格畫面都檢查
-  const mo = new MutationObserver(() => { hideAds(); hideSeen(); scaleText(); if (!mo.pending) { mo.pending = true; setTimeout(() => { mo.pending = false; tick(); }, 200); } });
+  // 1.15.0：拖動不順——原本網頁每變一次就把全部貼文掃三遍；改成一個畫面最多一次、且至少隔 100ms（仍在畫面畫出來前做，不會閃）
+  let fastQueued = false, fastLast = 0;
+  function fastPass() {
+    fastQueued = false; fastLast = performance.now();
+    hideAds(); hideSeen(); scaleText();
+  }
+  function queueFast() {
+    if (fastQueued) return;
+    fastQueued = true;
+    const wait = 100 - (performance.now() - fastLast);
+    if (wait > 0) setTimeout(() => requestAnimationFrame(fastPass), wait);
+    else requestAnimationFrame(fastPass);
+  }
+  const mo = new MutationObserver(() => { queueFast(); if (!mo.pending) { mo.pending = true; setTimeout(() => { mo.pending = false; tick(); }, 200); } });
   function start() { mo.observe(document.documentElement, { childList: true, subtree: true }); tick(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
