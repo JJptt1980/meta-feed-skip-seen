@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.13.1
+// @version      1.14.0
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -58,9 +58,10 @@
   addStyle('[data-jj-seen-hidden],[data-jj-ad]{display:none!important}');
   // 1.10.0：版面 A（緊湊）／B（寬鬆），數字照 Gemini 看改前截圖給的建議；預設 A（1.11.0 起），選單切換
   const LAYOUTS = {
-    A: { fs: 21, lh: 1.4, // 1.13.0：使用者嫌字小，14→21（+50%）
+    // 1.14.0：字改成「照原本大小放大幾倍」（JS 逐一調），不再猜網站用哪個元素放內文
+    A: { scale: 1.5, lh: 1.4, // 使用者 12-22：字再大 50%
      gap: 12, pad: 12, sub: '#777', line: '0.5px solid #262626' },
-    B: { fs: 16, lh: 1.7, gap: 24, pad: 16, sub: '#999', line: 'none' },
+    B: { scale: 1.07, lh: 1.7, gap: 24, pad: 16, sub: '#999', line: 'none' },
   };
   // 1.11.0：使用者 12-22 選 A 緊湊當預設；要原本就用選單或網址 #jjLayout=0（存成 '0'）
   let layout = 'A';
@@ -79,15 +80,40 @@
     const P = SITE === 'th' ? '[data-pagelet^="threads_feed_"]' : SITE === 'ig' ? 'article' : '[data-tracking-duration-id]';
     addStyle(
       P + '{padding-left:' + L.pad + 'px!important;padding-right:' + L.pad + 'px!important;margin-bottom:' + L.gap + 'px!important;border-bottom:' + L.line + '!important}' +
-      P + ' span[dir="auto"],' + P + ' div[dir="auto"]{font-size:' + L.fs + 'px!important;line-height:' + L.lh + '!important}' +
       P + ' time,' + P + ' abbr{color:' + L.sub + '!important}');
+  }
+  // 每篇貼文裡「自己有字」的元素，照目前字級放大 L.scale 倍（只調一次，記 data-jj-fs）
+  // 子元素若只是繼承已放大過的父元素字級，就不再放大，避免越放越大
+  function scaleText() {
+    if (!L || FB_DESKTOP || L.scale === 1) return;
+    for (const post of posts()) {
+      const len = post.textContent.length;
+      if (post._jjFsLen === len) continue;
+      post._jjFsLen = len;
+      const todo = [];
+      for (const el of post.querySelectorAll('span,div,a,time,abbr,h1,h2,h3,h4,strong,b,p')) {
+        if (el.hasAttribute('data-jj-fs')) continue;
+        let own = false;
+        for (const c of el.childNodes) if (c.nodeType === 3 && c.nodeValue.trim()) { own = true; break; }
+        if (!own) continue;
+        const fs = parseFloat(getComputedStyle(el).fontSize);
+        const up = el.parentElement && el.parentElement.closest('[data-jj-fs]');
+        if (up && post.contains(up) && Math.abs(parseFloat(getComputedStyle(up).fontSize) - fs) < 0.5) { el.setAttribute('data-jj-fs', ''); continue; }
+        todo.push([el, fs]);
+      }
+      for (const [el, fs] of todo) {
+        el.style.setProperty('font-size', (fs * L.scale).toFixed(1) + 'px', 'important');
+        el.style.setProperty('line-height', String(L.lh), 'important');
+        el.setAttribute('data-jj-fs', '');
+      }
+    }
   }
   // 1.13.1：網址加 #jjDebug，6 秒後在畫面上方顯示診斷（找到幾篇、內文元素與字級），方便在手機上查
   if (/jjDebug/.test(location.hash)) {
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.13.1 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.14.0 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -288,7 +314,7 @@
     }
   }
   // 網頁一直在變（載入、捲動），最多每 200ms 檢查一次，不要每一格畫面都檢查
-  const mo = new MutationObserver(() => { hideAds(); hideSeen(); if (!mo.pending) { mo.pending = true; setTimeout(() => { mo.pending = false; tick(); }, 200); } });
+  const mo = new MutationObserver(() => { hideAds(); hideSeen(); scaleText(); if (!mo.pending) { mo.pending = true; setTimeout(() => { mo.pending = false; tick(); }, 200); } });
   function start() { mo.observe(document.documentElement, { childList: true, subtree: true }); tick(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
