@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.15.0
+// @version      1.16.0
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -76,13 +76,67 @@
   // 1.10.3：只改 # 不會重新載入頁面，所以聽 hashchange，有 jjLayout 就重新載入套用
   addEventListener('hashchange', () => { if (/jjLayout=[AB0]/.test(location.hash)) location.reload(); });
   const L = LAYOUTS[layout];
+  // 1.16.0（使用者 12-23）：Threads 字再縮 10%（1.2→1.08）、行距多出的部分減半（1.4→1.2）、內文排滿整行；
+  // Threads 自己左右已有 12px，不再多加
+  if (L && layout === 'A' && SITE === 'th') Object.assign(L, { scale: 1.08, lh: 1.2, pad: 0, wide: true });
   if (L && !FB_DESKTOP) {
     const P = SITE === 'th' ? '[data-pagelet^="threads_feed_"]' : SITE === 'ig' ? 'article' : '[data-tracking-duration-id]';
     addStyle(
       P + '{padding-left:' + L.pad + 'px!important;padding-right:' + L.pad + 'px!important;margin-bottom:' + L.gap + 'px!important;border-bottom:' + L.line + '!important}' +
       P + ' time,' + P + ' abbr{color:' + L.sub + '!important}' +
       // 1.15.0：頭像縮小 10%（使用者 12-22）
-      P + ' img[alt*="大頭貼照"],' + P + ' img[alt*="profile picture" i]{transform:scale(' + (L.avatar || 1) + ')}');
+      P + ' img[alt*="大頭貼照"],' + P + ' img[alt*="profile picture" i]{transform:scale(' + (L.avatar || 1) + ')}' +
+      (L.wide ? '[data-jj-g="head"]{grid-row:1/span 2!important;align-self:center!important}' +
+        '[data-jj-g="body"]{grid-column:1/-1!important;grid-row:3/span 2!important}' +
+        '[data-jj-g="line"]{display:none!important}' : ''));
+  }
+  // 1.16.0（使用者 12-23）：Threads 深色模式整頁純黑（原本是 #101010），最上面狀態列、最下面導覽列也要黑
+  if (L && SITE === 'th' && matchMedia('(prefers-color-scheme:dark)').matches) {
+    addStyle(':root.__fb-dark-mode,.__fb-dark-mode{' + ['--background-primary', '--background-secondary', '--barcelona-header-background', '--barcelona-side-navigation-background', '--barcelona-insights-background'].map(v => v + ':#000!important').join(';') + '}' +
+      'html.__fb-dark-mode,html.__fb-dark-mode body{background:#000!important}');
+    // 捷徑開的視窗，上下邊條顏色來自網站的 manifest（Threads 寫死白色）。換成改黑的同一份；
+    // Firefox 在網頁剛載完就讀，來不及現抓，所以用上次存的，再順手更新存檔（第一次開只存、之後才生效）
+    const KEY = 'jjThManifest';
+    let saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {}
+    let done = false;
+    const swap = () => {
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta && meta.content !== '#000000') meta.content = '#000000';
+      const link = document.querySelector('link[rel="manifest"]');
+      if (!link || done) return;
+      done = true;
+      const src = link.href;
+      if (saved) link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(saved);
+      if (src.startsWith('data:')) return;
+      fetch(src, { credentials: 'include' }).then(r => r.json()).then(m => {
+        if (!m.start_url) return;
+        m.start_url = new URL(m.start_url, src).href;
+        m.scope = new URL(m.scope || '/', src).href;
+        for (const i of m.icons || []) i.src = new URL(i.src, src).href;
+        m.theme_color = m.background_color = '#000000';
+        localStorage.setItem(KEY, JSON.stringify(m));
+      }).catch(() => {});
+    };
+    const mo = new MutationObserver(swap);
+    mo.observe(document, { childList: true, subtree: true });
+    swap();
+    addEventListener('load', () => setTimeout(() => { swap(); mo.disconnect(); }, 3000));
+  }
+  // 1.16.0：Threads 貼文是「48px 頭像欄＋內文欄」的格子；標出 ID 列和內文，CSS 讓內文移到頭像下面、佔滿整行
+  function widenPosts() {
+    if (!L || !L.wide) return;
+    for (const post of posts()) for (const g of post.querySelectorAll('[data-pressable-container]>div:not([data-jj-gn])')) {
+      const cs = getComputedStyle(g);
+      if (cs.display !== 'grid' || !/^48px \S+$/.test(cs.gridTemplateColumns)) continue;
+      const kids = [...g.children].map(k => { const c = getComputedStyle(k); return [k, c.gridColumnStart, c.gridRowStart]; });
+      // 內文還沒長出來就先不標，下次再看
+      if (!kids.some(([, c, w]) => c === '2' && +w >= 2)) continue;
+      g.setAttribute('data-jj-gn', '');
+      for (const [k, c, w] of kids) {
+        if (c === '2') k.setAttribute('data-jj-g', w === '1' ? 'head' : 'body');
+        else if (c === '1' && +w >= 2) k.setAttribute('data-jj-g', 'line'); // 頭像下的串連直線，會壓到內文
+      }
+    }
   }
   // 每篇貼文裡「自己有字」的元素，照目前字級放大 L.scale 倍（只調一次，記 data-jj-fs）
   // 子元素若只是繼承已放大過的父元素字級，就不再放大，避免越放越大
@@ -101,9 +155,13 @@
         const fs = parseFloat(getComputedStyle(el).fontSize);
         const up = el.parentElement && el.parentElement.closest('[data-jj-fs]');
         if (up && post.contains(up) && Math.abs(parseFloat(getComputedStyle(up).fontSize) - fs) < 0.5) { el.setAttribute('data-jj-fs', ''); continue; }
-        todo.push([el, fs]);
+        // 行內元素的行高受外層區塊限制，連外層一起改才會真的變小
+        let box = null;
+        if (L.wide) { box = el; while (box && box !== post && getComputedStyle(box).display === 'inline') box = box.parentElement; if (box === el || box === post) box = null; }
+        todo.push([el, fs, box]);
       }
-      for (const [el, fs] of todo) {
+      for (const [el, fs, box] of todo) {
+        if (box) box.style.setProperty('line-height', (fs * L.scale * L.lh).toFixed(1) + 'px', 'important');
         el.style.setProperty('font-size', (fs * L.scale).toFixed(1) + 'px', 'important');
         el.style.setProperty('line-height', String(L.lh), 'important');
         el.setAttribute('data-jj-fs', '');
@@ -115,7 +173,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.15.0 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.16.0 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -323,7 +381,7 @@
   let fastQueued = false, fastLast = 0;
   function fastPass() {
     fastQueued = false; fastLast = performance.now();
-    hideAds(); hideSeen(); scaleText();
+    hideAds(); hideSeen(); widenPosts(); scaleText();
   }
   function queueFast() {
     if (fastQueued) return;
