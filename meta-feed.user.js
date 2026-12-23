@@ -431,6 +431,30 @@
   // 網頁一直在變（載入、捲動），最多每 200ms 檢查一次，不要每一格畫面都檢查
   // 1.15.0：拖動不順——原本網頁每變一次就把全部貼文掃三遍；改成一個畫面最多一次、且至少隔 100ms（仍在畫面畫出來前做，不會閃）
   let fastQueued = false, fastLast = 0;
+  // 1.17.0（使用者 12-23「loading 很慢」）：整批都看過、全藏掉時，網站的「快到底了」偵測不會再觸發，會一直轉圈。
+  // 不夠一頁就把藏起來的先佔位（看不見）一下再收起來，讓網站以為捲動過、去載下一批；試 6 次還是空的就先顯示看過的
+  addStyle('html[data-jj-peek] [data-jj-seen-hidden]{display:block!important;visibility:hidden!important}');
+  let kicks = 0, kickPosts = -1;
+  function kickLoad() {
+    if (paused || !isFeed() || document.hidden || FB_DESKTOP) return;
+    const all = posts(), hid = all.filter(el => el.hasAttribute('data-jj-seen-hidden'));
+    if (!hid.length) { kicks = 0; return; }
+    const vis = all.filter(el => !el.hasAttribute('data-jj-seen-hidden') && !el.hasAttribute('data-jj-ad') && el.offsetHeight > 0);
+    const last = vis[vis.length - 1];
+    if (last && last.getBoundingClientRect().bottom > innerHeight * 1.2) { kicks = 0; return; }
+    if (all.length !== kickPosts) { kickPosts = all.length; if (vis.length) kicks = 0; }
+    if (kicks >= 6) {
+      if (vis.length) return;
+      for (const el of hid) { hideSet.delete(postId(el)); el.style.display = ''; el.removeAttribute('data-jj-seen-hidden'); }
+      kicks = 0; toast('目前沒有新貼文，先顯示看過的');
+      return;
+    }
+    kicks++;
+    const root = document.documentElement;
+    root.setAttribute('data-jj-peek', '');
+    setTimeout(() => { root.removeAttribute('data-jj-peek'); dispatchEvent(new Event('scroll')); }, 120);
+  }
+  setInterval(kickLoad, 600);
   function fastPass() {
     fastQueued = false; fastLast = performance.now();
     hideAds(); hideSeen(); widenPosts(); shrinkTray(); hideSuggest(); scaleText();
