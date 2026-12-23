@@ -370,7 +370,7 @@
     for (const e of entries) {
       const el = e.target;
       if (e.isIntersecting && e.intersectionRatio >= 0.5) {
-        if (!timers.has(el)) timers.set(el, setTimeout(() => { markSeen(postId(el)); timers.delete(el); }, SEEN_MS));
+        if (!timers.has(el)) timers.set(el, setTimeout(() => { markSeen(postId(el)); timers.delete(el); }, SITE === 'ig' ? 2000 : SEEN_MS)); // 1.17.0：IG 滑過去就算看過太鬆，改停 2 秒
       } else if (timers.has(el)) { clearTimeout(timers.get(el)); timers.delete(el); }
     }
   }, { threshold: [0, 0.5] });
