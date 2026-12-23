@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.18.3
+// @version      1.18.4
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -252,7 +252,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.18.3 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.18.4 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -299,6 +299,21 @@
       setTimeout(() => d.remove(), 15000);
     }, 9000);
   }
+  // 1.18.4：網址加 #jjGap，每 2 秒列出畫面中間那一塊是什麼（查整片黑用）
+  if (/jjGap/.test(location.hash)) {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#ff0;color:#000;font:12px/1.3 monospace;padding:4px;word-break:break-all;pointer-events:none';
+    setInterval(() => {
+      if (!document.body) return;
+      if (!d.isConnected) document.body.appendChild(d);
+      let holes = 0;
+      const what = e => { const q = e.getBoundingClientRect(); return Math.round(q.top) + ':' + Math.round(q.height) + (e.matches(POST) ? '篇' : '') + (e.hasAttribute('data-jj-ad') ? '廣' : '') + (e.hasAttribute('data-jj-seen-hidden') ? '看' : '') + '字' + (e.innerText || '').trim().length + '/' + e.textContent.trim().length + '圖' + e.querySelectorAll('img,video').length + '藏' + e.querySelectorAll('[data-jj-ad],[data-jj-seen-hidden]').length; };
+      for (const e of document.querySelectorAll('body div')) if (e.offsetHeight > 150 && !(e.innerText || '').trim() && e.querySelector('[data-jj-ad],[data-jj-seen-hidden]')) holes++;
+      const out = [];
+      for (let e = document.elementFromPoint(innerWidth / 2, innerHeight * .55), i = 0; e && e !== document.body && i < 14; i++, e = e.parentElement) if (e.offsetHeight > 60) out.push(what(e));
+      d.textContent = '洞' + holes + ' | ' + out.slice(0, 5).join(' < ') + ' | 篇 ' + posts().map(what).filter(x => { const t = parseInt(x); return t > -900 && t < 1500; }).join(' , ');
+    }, 2000);
+  }
   let showBtn = true;
   try { showBtn = localStorage.getItem('jjRefreshBtn') !== '0'; } catch (e) {}
 
@@ -335,7 +350,10 @@
     return p === '/';
   }
   const POST = SITE === 'th' ? '[data-pagelet^="threads_feed_"]' : SITE === 'ig' ? 'article' : FB_DESKTOP ? '[aria-posinset]' : '[data-tracking-duration-id]';
-  function posts() { return [...document.querySelectorAll(POST)]; }
+  // 1.18.4：FB 分享文是「一篇包一篇」，外框高度寫死；只藏裡面那篇會留下一塊黑洞，所以一律只看最外層
+  const NEST = SITE === 'fb' && !FB_DESKTOP;
+  const outer = el => { if (NEST) for (let q; (q = el.parentElement && el.parentElement.closest(POST)); ) el = q; return el; };
+  function posts() { const a = [...document.querySelectorAll(POST)]; return NEST ? a.filter(el => outer(el) === el) : a; }
   const TIME_RE = /^(\d+\s*(秒|分鐘|分钟|小時|小时|天|週|周|個月|个月|年)|昨天|剛剛|刚刚|\d+月\d+日|\d{4}年)/;
   function postId(el) {
     if (SITE === 'th') {
@@ -378,7 +396,7 @@
       }
       return true;
     }
-    if (SITE === 'fb') return /贊助|赞助|Sponsored/.test((el.innerText || '').slice(0, 150));
+    if (SITE === 'fb') return [el, ...el.querySelectorAll(POST)].some(x => /贊助|赞助|Sponsored/.test((x.innerText || '').slice(0, 150)));
     // IG、Threads：貼文開頭幾行有一行就是「贊助」
     // 1.17.3：標「為你推薦」的貼文不藏（1.17.0～1.17.2 藏過）。追蹤的人看完後 IG 給的幾乎全是推薦，全藏會整頁黑、一直載；只拿掉追蹤卡片（hideSuggest）
     // 1.17.1：innerText 會逼重排版；先用便宜的 textContent 看有沒有這些字，沒有就不用往下查
@@ -595,12 +613,12 @@
   }
   const mo = new MutationObserver(recs => cost(() => {
     for (const m of recs) {
-      const t = m.target, p = t.closest && t.closest(POST);
+      const t = m.target, p0 = t.closest && t.closest(POST), p = p0 && outer(p0);
       if (p) { dirty.add(p); continue; }
       for (const n of m.addedNodes) {
         if (n.nodeType !== 1) continue;
         outside = true;
-        if (n.matches(POST)) dirty.add(n); else if (n.firstElementChild) n.querySelectorAll(POST).forEach(x => dirty.add(x));
+        if (n.matches(POST)) dirty.add(outer(n)); else if (n.firstElementChild) n.querySelectorAll(POST).forEach(x => dirty.add(outer(x)));
       }
     }
     needSweep = appCheck = true;
