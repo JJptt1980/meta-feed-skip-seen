@@ -271,6 +271,18 @@
         if (im) info += ' 頭像' + im.getBoundingClientRect().width.toFixed(0);
         for (let i = 0; e && i < 7; i++, e = e.parentElement) { const q = e.getBoundingClientRect(); info += '<' + e.tagName + (e.getAttribute('role') || '') + Math.round(q.width) + 'x' + Math.round(q.height); }
       }
+      if (SITE === 'fb') {
+        info += ' | 深色' + matchMedia('(prefers-color-scheme:dark)').matches + ' 首頁' + isFeed() + ' 改黑' + document.querySelectorAll('[data-jj-blk]').length;
+        const mf = document.querySelector('link[rel="manifest"]'), th = document.querySelector('meta[name="theme-color"]');
+        info += ' 設定檔' + (mf ? mf.getAttribute('href').slice(0, 40) : '無') + ' 主題色' + (th ? th.content : '無');
+        for (const [x, y] of [[8, 30], [innerWidth / 2, innerHeight * .5]]) {
+          info += ' | ';
+          for (let e = document.elementFromPoint(x, y), i = 0; e && i < 9; i++, e = e.parentElement) { const c = getComputedStyle(e); info += '<' + e.tagName + (e.hasAttribute('data-jj-blk') ? '*' : '') + c.backgroundColor.replace(/rgba?|[() ]/g, '') + (c.backgroundImage !== 'none' ? '圖' + c.backgroundImage.slice(0, 40) : ''); }
+        }
+        const cnt = {};
+        for (const e of document.querySelectorAll('body, body *')) { const c = getComputedStyle(e).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') { const k = e.tagName + c.replace(/rgba?|[() ]/g, ''); cnt[k] = (cnt[k] || 0) + 1; } }
+        info += ' | ' + Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 12).map(x => x.join('x')).join(' ');
+      }
       const d = document.createElement('div');
       d.textContent = info;
       d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#ff0;color:#000;font:14px/1.3 monospace;padding:6px;word-break:break-all';
