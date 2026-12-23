@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.18.7
+// @version      1.18.8
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -252,7 +252,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.18.7 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.18.8 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -297,6 +297,11 @@
       document.body.appendChild(d);
       setTimeout(() => d.remove(), 15000);
     }, 9000);
+  }
+  // 1.18.8：網址加 #jjPlain，拿掉 FB 的捷徑設定檔，Firefox 選單就能加「書籤式」捷徑（上下欄跟 Firefox 深色走，不會是藍的）
+  if (SITE === 'fb' && !FB_DESKTOP && /jjPlain/.test(location.hash)) {
+    const cut = () => document.querySelectorAll('link[rel="manifest"]').forEach(x => x.remove());
+    cut(); new MutationObserver(cut).observe(document, { childList: true, subtree: true });
   }
   // 1.18.4：網址加 #jjGap，每 2 秒列出畫面中間那一塊是什麼（查整片黑用）
   if (/jjGap/.test(location.hash)) {
@@ -395,6 +400,7 @@
       }
       return true;
     }
+    if (SITE === 'fb' && !/贊助|赞助|Sponsored/.test(el.textContent)) return false; // 1.18.8：innerText 會逼重排版，先用便宜的看
     if (SITE === 'fb') return [el, ...el.querySelectorAll(POST)].some(x => /贊助|赞助|Sponsored/.test((x.innerText || '').slice(0, 150)));
     // IG、Threads：貼文開頭幾行有一行就是「贊助」
     // 1.17.3：標「為你推薦」的貼文不藏（1.17.0～1.17.2 藏過）。追蹤的人看完後 IG 給的幾乎全是推薦，全藏會整頁黑、一直載；只拿掉追蹤卡片（hideSuggest）
@@ -508,7 +514,6 @@
   let needSweep = false;
   // 1.18.0：手機版 FB 的深灰底改純黑；沒有顏色變數可改，只好看實際畫出來的顏色，每個元素只看一次。
   // 灰色不一定畫在底色上，所以偽元素（p、q）、陰影（s）、粗邊框（r）、漸層（g）也看
-  const blkSeen = new WeakSet();
   const FB_BLACK = SITE === 'fb' && !FB_DESKTOP && L && matchMedia('(prefers-color-scheme:dark)').matches;
   const grey = c => { // 不透明、很暗、幾乎沒有色彩
     const m = c && c.match(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/);
@@ -516,23 +521,47 @@
     const v = [+m[1], +m[2], +m[3]], hi = Math.max(...v);
     return hi > 0 && hi <= 53 && hi - Math.min(...v) <= 6;
   };
+  // 1.18.8（使用者 12-23「有點不太順」）：同一種 class＋同樣的顏色設定，算過一次就記住；算顏色（含偽元素）很貴
+  // FB 會後來才補樣式、換 class（影片、剛載入的貼文），所以每個元素記的是「上次看的是哪種」，變了就重看
+  const blkKind = new Map(), blkLast = new WeakMap();
+  let blkVer = -1;
+  function blkCheckVer() {
+    let v = document.styleSheets.length;
+    for (const x of document.styleSheets) try { v += x.cssRules.length; } catch (e) {}
+    if (v !== blkVer) { blkVer = v; blkKind.clear(); }
+  }
+  function blkOf(el) {
+    const st = el.getAttribute('style');
+    const key = el.tagName + '|' + el.className + '|' + (st ? st.split(';').filter(x => /color|background|border|shadow|--/.test(x)).join(';') : '');
+    let v = blkKind.get(key);
+    if (v !== undefined) return v;
+    if (el.hasAttribute('data-jj-blk')) el.removeAttribute('data-jj-blk'); // 量原本的顏色，不要量到自己改過的
+    const c = getComputedStyle(el), k = [];
+    if (grey(c.backgroundColor)) k.push('b');
+    if (c.boxShadow !== 'none' && grey(c.boxShadow)) k.push('s');
+    if (parseFloat(c.borderTopWidth) + parseFloat(c.borderLeftWidth) + parseFloat(c.borderBottomWidth) > 0 && (grey(c.borderTopColor) || grey(c.borderBottomColor) || grey(c.borderLeftColor))) k.push('r');
+    if (/gradient/.test(c.backgroundImage) && (c.backgroundImage.match(/rgba?\([^)]*\)/g) || []).every(grey)) k.push('g');
+    const x = getComputedStyle(el, '::before'), y = getComputedStyle(el, '::after');
+    if (x.content !== 'none' && grey(x.backgroundColor)) k.push('p');
+    if (y.content !== 'none' && grey(y.backgroundColor)) k.push('q');
+    v = k.join(' ');
+    if (blkKind.size > 5000) blkKind.clear();
+    blkKind.set(key, v);
+    return v;
+  }
   function blackFb(roots) {
     if (!FB_BLACK || !isFeed()) return;
+    blkCheckVer();
     const hit = [];
     for (const root of roots) for (const el of [root, ...root.querySelectorAll('div,section,header,nav,main,span')]) {
-      if (blkSeen.has(el)) continue;
-      blkSeen.add(el);
-      const c = getComputedStyle(el), k = [];
-      if (grey(c.backgroundColor)) k.push('b');
-      if (c.boxShadow !== 'none' && grey(c.boxShadow)) k.push('s');
-      if (parseFloat(c.borderTopWidth) + parseFloat(c.borderLeftWidth) + parseFloat(c.borderBottomWidth) > 0 && (grey(c.borderTopColor) || grey(c.borderBottomColor) || grey(c.borderLeftColor))) k.push('r');
-      if (/gradient/.test(c.backgroundImage) && (c.backgroundImage.match(/rgba?\([^)]*\)/g) || []).every(grey)) k.push('g');
-      const x = getComputedStyle(el, '::before'), y = getComputedStyle(el, '::after');
-      if (x.content !== 'none' && grey(x.backgroundColor)) k.push('p');
-      if (y.content !== 'none' && grey(y.backgroundColor)) k.push('q');
-      if (k.length) hit.push([el, k.join(' ')]);
+      const cn = el.className, st = el.getAttribute('style'); // 沒變的直接跳過
+      if (el._jjV === blkVer && el._jjC === cn && el._jjS === st) continue;
+      el._jjV = blkVer; el._jjC = cn; el._jjS = st;
+      const k = blkOf(el);
+      if (blkLast.get(el) === k && (!k || el.hasAttribute('data-jj-blk'))) continue;
+      blkLast.set(el, k); hit.push([el, k]);
     }
-    for (const [el, k] of hit) el.setAttribute('data-jj-blk', k);
+    for (const [el, k] of hit) if (k) el.setAttribute('data-jj-blk', k); else el.removeAttribute('data-jj-blk');
   }
   function tick() { needSweep = false; if (document.body) blackFb([document.body]); refreshBtn(); work(posts()); shrinkTray(); hideSuggest(); }
   setInterval(() => { if (needSweep && !scrolling() && !document.hidden) cost(tick); }, 1500);
@@ -643,8 +672,9 @@
   // 動態底下 FB 硬塞的大藍色按鈕。找文字剛好是這幾個字的文字節點，往上找到固定在畫面上的那層整塊藏掉。
   if (host === 'm.facebook.com') {
     const XP = ['開啟應用程式', '打开应用', '開啟 App', 'Open app', 'Open App'].map(t => `normalize-space(.)="${t}"`).join(' or ');
-    setInterval(() => {
-      if (!document.body) return;
+    setInterval(() => cost(() => {
+      if (!document.body || !appCheck || scrolling()) return; // 1.18.8：網頁有變、沒在滑才找
+      appCheck = false;
       const r = document.evaluate(`//body//text()[${XP}]`, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
       for (let i = 0; i < r.snapshotLength; i++) {
         const el = r.snapshotItem(i).parentElement;
@@ -668,7 +698,7 @@
           });
         }
       });
-    }, 1000);
+    }), 1000);
   }
 
   // ---------- IG：藏「使用應用程式」底部橫幅、自動按掉「開啟通知」（1.8.0）----------
