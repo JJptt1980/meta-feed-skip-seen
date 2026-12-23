@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.18.2
+// @version      1.18.3
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -252,7 +252,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.18.2 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.18.3 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -497,7 +497,7 @@
     const m = c && c.match(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/);
     if (!m || (m[4] !== undefined && +m[4] < 0.95)) return false;
     const v = [+m[1], +m[2], +m[3]], hi = Math.max(...v);
-    return hi > 0 && hi <= 45 && hi - Math.min(...v) <= 6;
+    return hi > 0 && hi <= 53 && hi - Math.min(...v) <= 6;
   };
   function blackFb(roots) {
     if (!FB_BLACK || !isFeed()) return;
