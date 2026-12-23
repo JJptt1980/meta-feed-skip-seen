@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.17.2
+// @version      1.17.3
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -248,7 +248,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.17.2 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.17.3 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -356,10 +356,10 @@
     }
     if (SITE === 'fb') return /贊助|Sponsored/.test((el.innerText || '').slice(0, 150));
     // IG、Threads：貼文開頭幾行有一行就是「贊助」
-    // 1.17.0（使用者 12-23）：IG 名字下面標「為你推薦」的貼文也藏
+    // 1.17.3：標「為你推薦」的貼文不藏（1.17.0～1.17.2 藏過）。追蹤的人看完後 IG 給的幾乎全是推薦，全藏會整頁黑、一直載；只拿掉追蹤卡片（hideSuggest）
     // 1.17.1：innerText 會逼重排版；先用便宜的 textContent 看有沒有這些字，沒有就不用往下查
-    if (!/贊助|赞助|Sponsored|廣告|為你推薦|Suggested/i.test(el.textContent)) return false;
-    return (el.innerText || '').split('\n').slice(0, 8).some(l => AD_RE.test(l.trim()) || (SITE === 'ig' && /^(為你推薦|Suggested for you)$/i.test(l.trim())));
+    if (!/贊助|赞助|Sponsored|廣告/i.test(el.textContent)) return false;
+    return (el.innerText || '').split('\n').slice(0, 8).some(l => AD_RE.test(l.trim()));
   }
   // 加速：innerText 會逼瀏覽器重排版，很慢。每篇記住上次檢查時的字數（textContent 不用排版），字數沒變就不再檢查
   const adLen = new WeakMap(), seenLen = new WeakMap();
@@ -458,7 +458,7 @@
     if (n || a) {
       loadHidden += n; loadAds += a; clearTimeout(loadToastTimer);
       loadToastTimer = setTimeout(() => {
-        const msg = [loadHidden ? '跳過 ' + loadHidden + ' 篇看過的' : '', loadAds ? '藏 ' + loadAds + ' 則廣告或推薦' : ''].filter(Boolean).join('、');
+        const msg = [loadHidden ? '跳過 ' + loadHidden + ' 篇看過的' : '', loadAds ? '藏 ' + loadAds + ' 則廣告' : ''].filter(Boolean).join('、');
         toast(msg); loadHidden = 0; loadAds = 0;
       }, 800);
     }
@@ -487,7 +487,7 @@
     if (last && last.getBoundingClientRect().bottom > innerHeight * 1.2) { kicks = 0; return; }
     // 1.17.1：只撐開最後一篇看得到的「下面」那些；上面的一撐開，畫面會整個跳掉
     const peek = [...hid, ...ads].filter(el => !last || (last.compareDocumentPosition(el) & 4));
-    if (!peek.length) return;
+    if (!peek.length || (SITE === 'ig' && vis.length)) return; // IG 藏的還在原位，有貼文看得到就不用撐開
     if (all.length !== kickPosts) { kickPosts = all.length; if (vis.length) kicks = 0; }
     if (vis.length ? kicks >= 6 : hid.length && performance.now() - emptyAt > 1800) {
       if (vis.length) return;
