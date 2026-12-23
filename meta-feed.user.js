@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.18.5
+// @version      1.18.6
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -142,8 +142,20 @@
       if (!link || done) return;
       done = true;
       const src = link.href;
-      if (saved) link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(saved);
-      if (src.startsWith('data:')) return;
+      // 1.18.6：登入後的 FB 不准用 data: 設定檔（CSP manifest-src），改用 blob:；連 blob 也被擋就還原原本的，
+      // 不然 Firefox 會當成沒有設定檔，捷徑加不成 App、也不會更新。被擋過就記住，以後不再換
+      let off = false; try { off = SITE === 'fb' && localStorage.getItem('jjFbManOff') === '1'; } catch (e) {}
+      if (saved && !off) {
+        if (SITE === 'fb') {
+          document.addEventListener('securitypolicyviolation', e => {
+            if (!/^manifest-src/.test(e.effectiveDirective) || link.href === src) return;
+            try { localStorage.setItem('jjFbManOff', '1'); } catch (x) {}
+            link.href = src;
+          });
+          link.href = URL.createObjectURL(new Blob([saved], { type: 'application/manifest+json' }));
+        } else link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(saved);
+      }
+      if (/^(data|blob):/.test(src)) return;
       fetch(src, { credentials: 'include' }).then(r => r.json()).then(m => {
         if (!m.start_url) return;
         m.start_url = new URL(m.start_url, src).href;
@@ -252,7 +264,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.18.5 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.18.6 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -308,7 +320,7 @@
       d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#ff0;color:#000;font:12px/1.3 monospace;padding:4px;word-break:break-all';
       const ls = [...document.querySelectorAll('link[rel="manifest"]')].map(l => l.outerHTML.slice(0, 130));
       let m = ''; try { const o = JSON.parse(localStorage.getItem('jjFbManifest')); m = localStorage.getItem('jjFbManifest').length + '字 ' + JSON.stringify(o, (k, v) => typeof v === 'string' ? v.slice(0, 90) : v).slice(0, 1500); } catch (e) { m = '讀不到'; }
-      d.textContent = '擋:' + ([...new Set(bad)].join(' ; ') || '無') + ' | 連結' + ls.length + ' ' + ls.join(' ') + ' | ' + m;
+      d.textContent = '停用' + localStorage.getItem('jjFbManOff') + ' 擋:' + ([...new Set(bad)].join(' ; ') || '無') + ' | 連結' + ls.length + ' ' + ls.join(' ') + ' | ' + m;
       document.body.appendChild(d);
     }, 7000);
   }
