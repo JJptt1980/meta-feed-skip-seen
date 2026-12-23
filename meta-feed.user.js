@@ -85,7 +85,8 @@
       P + '{padding-left:' + L.pad + 'px!important;padding-right:' + L.pad + 'px!important;margin-bottom:' + L.gap + 'px!important;border-bottom:' + L.line + '!important}' +
       P + ' time,' + P + ' abbr{color:' + L.sub + '!important}' +
       // 1.15.0：頭像縮小 10%（使用者 12-22）
-      P + ' img[alt*="大頭貼照"],' + P + ' img[alt*="profile picture" i]{transform:scale(' + (L.avatar || 1) + ')}' +
+      P + ' img[alt*="大頭貼照"],' + P + ' img[alt*="profile picture" i]{transform:scale(' + (L.avatar || 1) + ');border-radius:50%!important}' +
+      P + ' [data-jj-num]{white-space:nowrap!important}' +
       (L.wide ? '[data-jj-g="head"]{grid-row:1/span 2!important;align-self:center!important}' +
         '[data-jj-g="body"]{grid-column:1/-1!important;grid-row:3/span 2!important}' +
         '[data-jj-g="line"]{display:none!important}' : ''));
@@ -163,6 +164,22 @@
     }
     if (trayEl) trayEl.setAttribute('data-jj-tray', '');
   }
+  // 1.17.0（使用者 12-23）：IG 動態裡「為你推薦」那排追蹤卡片整塊拿掉（標題列有「查看全部」才算）
+  function hideSuggest() {
+    if (SITE !== 'ig' || location.pathname !== '/') return;
+    for (const a of document.querySelectorAll('main a, main [role="link"], main [role="button"], main button')) {
+      if (a._jjSg || !/^(查看全部|顯示全部|See all)$/i.test(a.textContent.trim())) continue;
+      let e = a, best = null;
+      while ((e = e.parentElement) && e.tagName !== 'MAIN' && e !== document.body) {
+        const h = e.getBoundingClientRect().height;
+        if (h > 520 || (e.tagName !== 'ARTICLE' && e.querySelector('article')) || e.querySelector('[data-jj-tray]')) break;
+        if (/^(為你推薦|Suggested for you)/i.test(e.textContent.trim())) best = e;
+      }
+      // 只圈到標題列、卡片還沒長出來就先不動，下次再看
+      if (best && best.getBoundingClientRect().height > 120) { a._jjSg = 1; best.setAttribute('data-jj-suggest', ''); }
+    }
+  }
+  if (SITE === 'ig') addStyle('[data-jj-suggest]{display:none!important}');
   if (L && SITE === 'ig') addStyle('[data-jj-tray]{zoom:.5}[data-jj-tray] span,[data-jj-tray] div{font-size:20px!important;line-height:1.2!important}');
   // 每篇貼文裡「自己有字」的元素，照目前字級放大 L.scale 倍（只調一次，記 data-jj-fs）
   // 子元素若只是繼承已放大過的父元素字級，就不再放大，避免越放越大
@@ -191,6 +208,8 @@
         el.style.setProperty('font-size', (fs * L.scale).toFixed(1) + 'px', 'important');
         el.style.setProperty('line-height', String(L.lh), 'important');
         el.setAttribute('data-jj-fs', '');
+        // 1.17.0：「1.2萬」這種數字放大後會被擠成兩行
+        if (/^[\d.,]+\s*[萬千億KMB]?$/.test(el.textContent.trim())) el.setAttribute('data-jj-num', '');
       }
     }
   }
@@ -414,7 +433,7 @@
   let fastQueued = false, fastLast = 0;
   function fastPass() {
     fastQueued = false; fastLast = performance.now();
-    hideAds(); hideSeen(); widenPosts(); shrinkTray(); scaleText();
+    hideAds(); hideSeen(); widenPosts(); shrinkTray(); hideSuggest(); scaleText();
   }
   function queueFast() {
     if (fastQueued) return;
