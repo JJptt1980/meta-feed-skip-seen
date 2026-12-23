@@ -43,6 +43,11 @@
       if (!document.body || performance.now() - sc < 400) return;
       if (!box) { box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#ff0;color:#000;font:15px/1.3 monospace;padding:6px'; document.body.appendChild(box); }
       box.textContent = (off ? '腳本關' : '腳本開') + ' 滑動' + n + '格 每秒' + (n ? (1000 * n / sum).toFixed(0) : 0) + '格 卡(>34ms)' + (n ? (100 * slow / n).toFixed(1) : 0) + '% 大卡(>100ms)' + jump + '次 最久' + worst.toFixed(0) + 'ms 腳本共' + costMs.toFixed(0) + 'ms 單次最久' + costMax.toFixed(0) + 'ms';
+      // 畫面中間是什麼：由內往外的元素與高度，用來查空白
+      const S = document.scrollingElement, arts = [...document.querySelectorAll('article')], H = e => Math.round(e.getBoundingClientRect().height), T = e => Math.round(e.getBoundingClientRect().top);
+      let e = document.elementFromPoint(innerWidth / 2, innerHeight / 2), ch = [];
+      for (; e && e !== document.body && ch.length < 9; e = e.parentElement) { const c = getComputedStyle(e); ch.push(e.tagName + H(e) + '@' + T(e) + (c.paddingTop !== '0px' && parseFloat(c.paddingTop) > 60 ? 'pt' + parseInt(c.paddingTop) : '') + (parseFloat(c.paddingBottom) > 60 ? 'pb' + parseInt(c.paddingBottom) : '')); }
+      box.textContent += ' | 捲' + Math.round(S.scrollTop) + '/' + S.scrollHeight + ' 貼文' + arts.map(x => (x.hasAttribute('data-jj-ad') ? '推' : x.hasAttribute('data-jj-seen-hidden') ? '看' : '') + H(x) + '@' + T(x)).join(',') + ' | 中間 ' + ch.join('<') + ' | 子 ' + (arts[0] ? [...arts[0].parentElement.parentElement.children].slice(-14).map(x => x.tagName[0] + H(x)).join(',') : '');
     }, 1000);
     if (off) return;
   }
