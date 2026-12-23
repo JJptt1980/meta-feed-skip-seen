@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.18.0
+// @version      1.18.1
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -129,7 +129,7 @@
   if (L && !FB_DESKTOP && matchMedia('(prefers-color-scheme:dark)').matches) {
     addStyle((SITE === 'ig' ? ':root,.__fb-dark-mode,.__ig-dark-mode{--ig-primary-background:0,0,0!important;--background-primary:#000!important}' : '') +
       (SITE !== 'th' ? '' : ':root.__fb-dark-mode,.__fb-dark-mode{' + ['--background-primary', '--background-secondary', '--barcelona-header-background', '--barcelona-side-navigation-background', '--barcelona-insights-background'].map(v => v + ':#000!important').join(';') + '}') +
-      'html.__fb-dark-mode,html.__fb-dark-mode body{background:#000!important}' + (SITE === 'fb' ? 'html,body,[data-jj-blk]{background-color:#000!important}' : ''));
+      'html.__fb-dark-mode,html.__fb-dark-mode body{background:#000!important}' + (SITE === 'fb' ? 'html,body,[data-jj-blk~="b"],[data-jj-blk~="p"]::before,[data-jj-blk~="q"]::after{background-color:#000!important}[data-jj-blk~="s"]{box-shadow:none!important;background-color:#000!important}[data-jj-blk~="r"]{border-color:#000!important}[data-jj-blk~="g"]{background-image:none!important;background-color:#000!important}' : ''));
     // 捷徑開的視窗，上下邊條顏色來自網站的 manifest（Threads 寫死白色）。換成改黑的同一份；
     // Firefox 在網頁剛載完就讀，來不及現抓，所以用上次存的，再順手更新存檔（第一次開只存、之後才生效）
     const KEY = { th: 'jjThManifest', ig: 'jjIgManifest', fb: 'jjFbManifest' }[SITE];
@@ -251,7 +251,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.18.0 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.18.1 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -280,8 +280,14 @@
           for (let e = document.elementFromPoint(x, y), i = 0; e && i < 9; i++, e = e.parentElement) { const c = getComputedStyle(e); info += '<' + e.tagName + (e.hasAttribute('data-jj-blk') ? '*' : '') + c.backgroundColor.replace(/rgba?|[() ]/g, '') + (c.backgroundImage !== 'none' ? '圖' + c.backgroundImage.slice(0, 40) : ''); }
         }
         const cnt = {};
+        for (const e of document.querySelectorAll('[data-jj-blk]')) { const k = '改' + e.getAttribute('data-jj-blk'); cnt[k] = (cnt[k] || 0) + 1000; }
+        for (const e of document.querySelectorAll('[data-tracking-duration-id] div')) { // 整篇寬的元素，用了什麼特別的畫法
+          const q = e.getBoundingClientRect(); if (q.width < innerWidth * .95 || q.height < 40) continue;
+          const c = getComputedStyle(e), x = getComputedStyle(e, '::before'), y = getComputedStyle(e, '::after');
+          for (const k of [c.boxShadow !== 'none' && '影' + c.boxShadow.slice(0, 34), c.backgroundImage !== 'none' && '圖' + c.backgroundImage.slice(0, 50), x.content !== 'none' && '前' + x.backgroundColor + x.borderTopColor + x.boxShadow.slice(0, 20), y.content !== 'none' && '後' + y.backgroundColor + y.borderTopColor, parseFloat(c.borderTopWidth) > 0 && '框' + c.borderTopWidth + c.borderTopColor, c.filter !== 'none' && '濾' + c.filter, c.backdropFilter && c.backdropFilter !== 'none' && '背' + c.backdropFilter]) if (k) cnt[k] = (cnt[k] || 0) + 100;
+        }
         for (const e of document.querySelectorAll('body, body *')) { const c = getComputedStyle(e).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') { const k = e.tagName + c.replace(/rgba?|[() ]/g, ''); cnt[k] = (cnt[k] || 0) + 1; } }
-        info += ' | ' + Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 12).map(x => x.join('x')).join(' ');
+        info += ' | ' + Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 16).map(x => x.join('x')).join(' ');
       }
       const d = document.createElement('div');
       d.textContent = info;
@@ -480,18 +486,33 @@
   }
   // 全部掃一遍：開頁一次，之後網頁有變而且手沒在滑時，最多每 1.5 秒一次（補漏）
   let needSweep = false;
-  // 1.18.0：手機版 FB 的深灰底（#242526、#18191a、#050505）改純黑；沒有顏色變數可改，只好看實際底色，每個元素只看一次
-  const blkSeen = new WeakSet(), FB_GREY = /^rgb\((36, 37, 38|24, 25, 26|5, 5, 5|28, 28, 29|37, 39, 40)\)$/;
+  // 1.18.0：手機版 FB 的深灰底改純黑；沒有顏色變數可改，只好看實際畫出來的顏色，每個元素只看一次。
+  // 灰色不一定畫在底色上，所以偽元素（p、q）、陰影（s）、粗邊框（r）、漸層（g）也看
+  const blkSeen = new WeakSet();
   const FB_BLACK = SITE === 'fb' && !FB_DESKTOP && L && matchMedia('(prefers-color-scheme:dark)').matches;
+  const grey = c => { // 不透明、很暗、幾乎沒有色彩
+    const m = c && c.match(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/);
+    if (!m || (m[4] !== undefined && +m[4] < 0.95)) return false;
+    const v = [+m[1], +m[2], +m[3]], hi = Math.max(...v);
+    return hi > 0 && hi <= 45 && hi - Math.min(...v) <= 6;
+  };
   function blackFb(roots) {
     if (!FB_BLACK || !isFeed()) return;
     const hit = [];
     for (const root of roots) for (const el of [root, ...root.querySelectorAll('div,section,header,nav,main')]) {
       if (blkSeen.has(el)) continue;
       blkSeen.add(el);
-      if (FB_GREY.test(getComputedStyle(el).backgroundColor)) hit.push(el);
+      const c = getComputedStyle(el), k = [];
+      if (grey(c.backgroundColor)) k.push('b');
+      if (c.boxShadow !== 'none' && grey(c.boxShadow)) k.push('s');
+      if (parseFloat(c.borderTopWidth) + parseFloat(c.borderLeftWidth) + parseFloat(c.borderBottomWidth) > 0 && (grey(c.borderTopColor) || grey(c.borderBottomColor) || grey(c.borderLeftColor))) k.push('r');
+      if (/gradient/.test(c.backgroundImage) && (c.backgroundImage.match(/rgba?\([^)]*\)/g) || []).every(grey)) k.push('g');
+      const x = getComputedStyle(el, '::before'), y = getComputedStyle(el, '::after');
+      if (x.content !== 'none' && grey(x.backgroundColor)) k.push('p');
+      if (y.content !== 'none' && grey(y.backgroundColor)) k.push('q');
+      if (k.length) hit.push([el, k.join(' ')]);
     }
-    for (const el of hit) el.setAttribute('data-jj-blk', '');
+    for (const [el, k] of hit) el.setAttribute('data-jj-blk', k);
   }
   function tick() { needSweep = false; if (document.body) blackFb([document.body]); refreshBtn(); work(posts()); shrinkTray(); hideSuggest(); }
   setInterval(() => { if (needSweep && !scrolling() && !document.hidden) cost(tick); }, 1500);
