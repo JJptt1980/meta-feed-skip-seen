@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.18.6
+// @version      1.18.7
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -132,36 +132,24 @@
       'html.__fb-dark-mode,html.__fb-dark-mode body{background:#000!important}' + (SITE === 'fb' ? 'html,body,[data-jj-blk~="b"],[data-jj-blk~="p"]::before,[data-jj-blk~="q"]::after{background-color:#000!important}[data-jj-blk~="s"]{box-shadow:none!important;background-color:#000!important}[data-jj-blk~="r"]{border-color:#000!important}[data-jj-blk~="g"]{background-image:none!important;background-color:#000!important}' : ''));
     // 捷徑開的視窗，上下邊條顏色來自網站的 manifest（Threads 寫死白色）。換成改黑的同一份；
     // Firefox 在網頁剛載完就讀，來不及現抓，所以用上次存的，再順手更新存檔（第一次開只存、之後才生效）
-    const KEY = { th: 'jjThManifest', ig: 'jjIgManifest', fb: 'jjFbManifest' }[SITE];
+    const KEY = SITE === 'th' ? 'jjThManifest' : 'jjIgManifest';
     let saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {}
     let done = false;
     const swap = () => {
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta && meta.content !== '#000000') meta.content = '#000000';
       const link = document.querySelector('link[rel="manifest"]');
-      if (!link || done) return;
+      // 1.18.7：登入後的 FB 用 CSP 擋掉 data: 和 blob: 設定檔；換了 Firefox 會當成沒有，捷徑加不成 App。所以 FB 不換
+      if (!link || done || SITE === 'fb') return;
       done = true;
       const src = link.href;
-      // 1.18.6：登入後的 FB 不准用 data: 設定檔（CSP manifest-src），改用 blob:；連 blob 也被擋就還原原本的，
-      // 不然 Firefox 會當成沒有設定檔，捷徑加不成 App、也不會更新。被擋過就記住，以後不再換
-      let off = false; try { off = SITE === 'fb' && localStorage.getItem('jjFbManOff') === '1'; } catch (e) {}
-      if (saved && !off) {
-        if (SITE === 'fb') {
-          document.addEventListener('securitypolicyviolation', e => {
-            if (!/^manifest-src/.test(e.effectiveDirective) || link.href === src) return;
-            try { localStorage.setItem('jjFbManOff', '1'); } catch (x) {}
-            link.href = src;
-          });
-          link.href = URL.createObjectURL(new Blob([saved], { type: 'application/manifest+json' }));
-        } else link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(saved);
-      }
-      if (/^(data|blob):/.test(src)) return;
+      if (saved) link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(saved);
+      if (src.startsWith('data:')) return;
       fetch(src, { credentials: 'include' }).then(r => r.json()).then(m => {
         if (!m.start_url) return;
         m.start_url = new URL(m.start_url, src).href;
         m.scope = new URL(m.scope || '/', src).href;
         for (const i of m.icons || []) i.src = new URL(i.src, src).href;
-        if (SITE === 'fb') { m._jj = [m.display, m.start_url, m.scope, m.theme_color].join(' '); m.display = 'standalone'; } // 1.18.2：不顯示網址列
         m.theme_color = m.background_color = '#000000';
         localStorage.setItem(KEY, JSON.stringify(m));
       }).catch(() => {});
@@ -264,7 +252,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.18.6 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.18.7 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -288,7 +276,6 @@
         info += ' | 深色' + matchMedia('(prefers-color-scheme:dark)').matches + ' 首頁' + isFeed() + ' 改黑' + document.querySelectorAll('[data-jj-blk]').length;
         const mf = document.querySelector('link[rel="manifest"]'), th = document.querySelector('meta[name="theme-color"]');
         info += ' 設定檔' + (mf ? mf.getAttribute('href').slice(0, 40) : '無') + ' 主題色' + (th ? th.content : '無');
-        try { info += ' 原設定[' + JSON.parse(localStorage.getItem('jjFbManifest'))._jj + ']'; } catch (e) { info += ' 原設定[讀不到]'; }
         info += ' 捲' + Math.round(scrollY) + '/' + document.documentElement.scrollHeight + ' 高' + innerHeight + ' 篇' + posts().map(x => (x.hasAttribute('data-jj-ad') ? '廣' : x.hasAttribute('data-jj-seen-hidden') ? '看' : '') + Math.round(x.getBoundingClientRect().top) + ':' + x.offsetHeight).join(',');
         for (const [x, y] of [[8, 30], [innerWidth / 2, innerHeight * .5]]) {
           info += ' | ';
@@ -312,18 +299,6 @@
     }, 9000);
   }
   // 1.18.4：網址加 #jjGap，每 2 秒列出畫面中間那一塊是什麼（查整片黑用）
-  if (/jjMan/.test(location.hash)) { // 查捷徑設定檔為什麼不被接受
-    const bad = [];
-    document.addEventListener('securitypolicyviolation', e => bad.push(e.effectiveDirective + ' ' + String(e.blockedURI).slice(0, 40)));
-    setTimeout(() => {
-      const d = document.createElement('div');
-      d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#ff0;color:#000;font:12px/1.3 monospace;padding:4px;word-break:break-all';
-      const ls = [...document.querySelectorAll('link[rel="manifest"]')].map(l => l.outerHTML.slice(0, 130));
-      let m = ''; try { const o = JSON.parse(localStorage.getItem('jjFbManifest')); m = localStorage.getItem('jjFbManifest').length + '字 ' + JSON.stringify(o, (k, v) => typeof v === 'string' ? v.slice(0, 90) : v).slice(0, 1500); } catch (e) { m = '讀不到'; }
-      d.textContent = '停用' + localStorage.getItem('jjFbManOff') + ' 擋:' + ([...new Set(bad)].join(' ; ') || '無') + ' | 連結' + ls.length + ' ' + ls.join(' ') + ' | ' + m;
-      document.body.appendChild(d);
-    }, 7000);
-  }
   if (/jjGap/.test(location.hash)) {
     const d = document.createElement('div');
     d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#ff0;color:#000;font:12px/1.3 monospace;padding:4px;word-break:break-all;pointer-events:none';
