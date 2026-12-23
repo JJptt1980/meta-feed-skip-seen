@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.16.0
+// @version      1.17.0
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -91,12 +91,14 @@
         '[data-jj-g="line"]{display:none!important}' : ''));
   }
   // 1.16.0（使用者 12-23）：Threads 深色模式整頁純黑（原本是 #101010），最上面狀態列、最下面導覽列也要黑
-  if (L && SITE === 'th' && matchMedia('(prefers-color-scheme:dark)').matches) {
-    addStyle(':root.__fb-dark-mode,.__fb-dark-mode{' + ['--background-primary', '--background-secondary', '--barcelona-header-background', '--barcelona-side-navigation-background', '--barcelona-insights-background'].map(v => v + ':#000!important').join(';') + '}' +
+  // 1.17.0：IG 也一樣（原本底色 rgb(12,16,20)、上下邊條白色）
+  if (L && (SITE === 'th' || SITE === 'ig') && matchMedia('(prefers-color-scheme:dark)').matches) {
+    addStyle((SITE === 'ig' ? ':root,.__fb-dark-mode,.__ig-dark-mode{--ig-primary-background:0,0,0!important;--background-primary:#000!important}' : '') +
+      (SITE !== 'th' ? '' : ':root.__fb-dark-mode,.__fb-dark-mode{' + ['--background-primary', '--background-secondary', '--barcelona-header-background', '--barcelona-side-navigation-background', '--barcelona-insights-background'].map(v => v + ':#000!important').join(';') + '}') +
       'html.__fb-dark-mode,html.__fb-dark-mode body{background:#000!important}');
     // 捷徑開的視窗，上下邊條顏色來自網站的 manifest（Threads 寫死白色）。換成改黑的同一份；
     // Firefox 在網頁剛載完就讀，來不及現抓，所以用上次存的，再順手更新存檔（第一次開只存、之後才生效）
-    const KEY = 'jjThManifest';
+    const KEY = SITE === 'th' ? 'jjThManifest' : 'jjIgManifest';
     let saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {}
     let done = false;
     const swap = () => {
@@ -138,6 +140,30 @@
       }
     }
   }
+  // 1.17.0（使用者 12-23）：IG 限時動態那一列縮小 50%。整列一起縮（zoom），左右滑的位置才不會亂；名字再放大回來才看得到
+  const TRAY_IMG = 'img[alt*="大頭貼照"],img[alt*="profile picture" i]';
+  let trayEl = null;
+  function shrinkTray() {
+    if (!L || SITE !== 'ig' || FB_DESKTOP || location.pathname !== '/') return;
+    if (trayEl && trayEl.isConnected) return;
+    trayEl = document.querySelector('[data-pagelet="story_tray"]');
+    if (!trayEl) {
+      // 沒有標記就用找的：貼文以外、橫排、跟畫面差不多寬、裡面有三個以上頭像的最小那層
+      for (const im of document.querySelectorAll(TRAY_IMG)) {
+        if (im.closest('article,nav')) continue;
+        let e = im.parentElement;
+        while (e && e !== document.body) {
+          const r = e.getBoundingClientRect();
+          if (r.height > 220 || e.querySelector('article')) break;
+          if (r.width >= innerWidth * 0.85 && r.height >= 60 && e.querySelectorAll(TRAY_IMG).length >= 3) { trayEl = e; break; }
+          e = e.parentElement;
+        }
+        if (trayEl) break;
+      }
+    }
+    if (trayEl) trayEl.setAttribute('data-jj-tray', '');
+  }
+  if (L && SITE === 'ig') addStyle('[data-jj-tray]{zoom:.5}[data-jj-tray] span,[data-jj-tray] div{font-size:20px!important;line-height:1.2!important}');
   // 每篇貼文裡「自己有字」的元素，照目前字級放大 L.scale 倍（只調一次，記 data-jj-fs）
   // 子元素若只是繼承已放大過的父元素字級，就不再放大，避免越放越大
   function scaleText() {
@@ -173,7 +199,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.16.0 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.17.0 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -183,6 +209,13 @@
         info += ' | ' + ch.join('<');
         const av = p0.querySelector('img[alt*="大頭貼照"],img[alt*="profile picture" i]');
         if (av) { const r = av.getBoundingClientRect(); info += ' | 頭像 ' + av.offsetWidth + 'px→' + r.width.toFixed(1) + 'px'; }
+      }
+      if (SITE === 'ig') {
+        info += ' | 限動列 ' + (trayEl ? 'OK' : '沒找到');
+        let e = trayEl || document.querySelector(TRAY_IMG);
+        const im = trayEl && trayEl.querySelector(TRAY_IMG);
+        if (im) info += ' 頭像' + im.getBoundingClientRect().width.toFixed(0);
+        for (let i = 0; e && i < 7; i++, e = e.parentElement) { const q = e.getBoundingClientRect(); info += '<' + e.tagName + (e.getAttribute('role') || '') + Math.round(q.width) + 'x' + Math.round(q.height); }
       }
       const d = document.createElement('div');
       d.textContent = info;
@@ -381,7 +414,7 @@
   let fastQueued = false, fastLast = 0;
   function fastPass() {
     fastQueued = false; fastLast = performance.now();
-    hideAds(); hideSeen(); widenPosts(); scaleText();
+    hideAds(); hideSeen(); widenPosts(); shrinkTray(); scaleText();
   }
   function queueFast() {
     if (fastQueued) return;
