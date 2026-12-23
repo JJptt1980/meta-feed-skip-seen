@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.18.4
+// @version      1.18.5
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -252,7 +252,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.18.4 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.18.5 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -300,6 +300,18 @@
     }, 9000);
   }
   // 1.18.4：網址加 #jjGap，每 2 秒列出畫面中間那一塊是什麼（查整片黑用）
+  if (/jjMan/.test(location.hash)) { // 查捷徑設定檔為什麼不被接受
+    const bad = [];
+    document.addEventListener('securitypolicyviolation', e => bad.push(e.effectiveDirective + ' ' + String(e.blockedURI).slice(0, 40)));
+    setTimeout(() => {
+      const d = document.createElement('div');
+      d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#ff0;color:#000;font:12px/1.3 monospace;padding:4px;word-break:break-all';
+      const ls = [...document.querySelectorAll('link[rel="manifest"]')].map(l => l.outerHTML.slice(0, 130));
+      let m = ''; try { const o = JSON.parse(localStorage.getItem('jjFbManifest')); m = localStorage.getItem('jjFbManifest').length + '字 ' + JSON.stringify(o, (k, v) => typeof v === 'string' ? v.slice(0, 90) : v).slice(0, 1500); } catch (e) { m = '讀不到'; }
+      d.textContent = '擋:' + ([...new Set(bad)].join(' ; ') || '無') + ' | 連結' + ls.length + ' ' + ls.join(' ') + ' | ' + m;
+      document.body.appendChild(d);
+    }, 7000);
+  }
   if (/jjGap/.test(location.hash)) {
     const d = document.createElement('div');
     d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#ff0;color:#000;font:12px/1.3 monospace;padding:4px;word-break:break-all;pointer-events:none';
