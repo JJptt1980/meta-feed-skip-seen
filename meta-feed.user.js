@@ -330,7 +330,8 @@
     }
     if (SITE === 'fb') return /贊助|Sponsored/.test((el.innerText || '').slice(0, 150));
     // IG、Threads：貼文開頭幾行有一行就是「贊助」
-    return (el.innerText || '').split('\n').slice(0, 8).some(l => AD_RE.test(l.trim()));
+    // 1.17.0（使用者 12-23）：IG 名字下面標「為你推薦」的貼文也藏
+    return (el.innerText || '').split('\n').slice(0, 8).some(l => AD_RE.test(l.trim()) || (SITE === 'ig' && /^(為你推薦|Suggested for you)$/i.test(l.trim())));
   }
   // 加速：innerText 會逼瀏覽器重排版，很慢。每篇記住上次檢查時的字數（textContent 不用排版），字數沒變就不再檢查
   const adLen = new WeakMap(), seenLen = new WeakMap();
@@ -434,26 +435,26 @@
   // 1.15.0：拖動不順——原本網頁每變一次就把全部貼文掃三遍；改成一個畫面最多一次、且至少隔 100ms（仍在畫面畫出來前做，不會閃）
   let fastQueued = false, fastLast = 0;
   // 1.17.0（使用者 12-23「loading 很慢」）：整批都看過、全藏掉時，網站的「快到底了」偵測不會再觸發，會一直轉圈。
-  // 不夠一頁就把藏起來的先佔位（看不見）一下再收起來，讓網站以為捲動過、去載下一批；空的時候每 0.2 秒試一次，3.5 秒還是空的就先顯示看過的
-  addStyle('html[data-jj-peek] [data-jj-seen-hidden]{display:block!important;visibility:hidden!important}');
+  // 不夠一頁就把藏起來的先佔位（看不見）一下再收起來，讓網站以為捲動過、去載下一批；空的時候每 0.2 秒試一次，1.8 秒還是空的就先顯示看過的
+  addStyle('html[data-jj-peek] [data-jj-seen-hidden],html[data-jj-peek] [data-jj-ad]{display:block!important;visibility:hidden!important}');
   let kicks = 0, kickPosts = -1, emptyAt = 0, kickAt = 0, tFirst = 0, tShow = 0;
   function kickLoad() {
     if (paused || !isFeed() || document.hidden || FB_DESKTOP) return;
-    const all = posts(), hid = all.filter(el => el.hasAttribute('data-jj-seen-hidden'));
+    const all = posts(), hid = all.filter(el => el.hasAttribute('data-jj-seen-hidden')), ads = all.filter(el => el.hasAttribute('data-jj-ad'));
     if (all.length && !tFirst) tFirst = performance.now();
-    if (!hid.length) { kicks = 0; emptyAt = 0; if (all.length && !tShow) tShow = performance.now(); return; }
+    if (!hid.length && !ads.length) { kicks = 0; emptyAt = 0; if (all.length && !tShow) tShow = performance.now(); return; }
     const vis = all.filter(el => !el.hasAttribute('data-jj-seen-hidden') && !el.hasAttribute('data-jj-ad') && el.offsetHeight > 0);
     if (vis.length) { emptyAt = 0; if (!tShow) tShow = performance.now(); } else if (!emptyAt) emptyAt = performance.now();
     const last = vis[vis.length - 1];
     if (last && last.getBoundingClientRect().bottom > innerHeight * 1.2) { kicks = 0; return; }
     if (all.length !== kickPosts) { kickPosts = all.length; if (vis.length) kicks = 0; }
-    if (vis.length ? kicks >= 6 : performance.now() - emptyAt > 3500) {
+    if (vis.length ? kicks >= 6 : hid.length && performance.now() - emptyAt > 1800) {
       if (vis.length) return;
       for (const el of hid) { hideSet.delete(postId(el)); el.style.display = ''; el.removeAttribute('data-jj-seen-hidden'); }
       kicks = 0; emptyAt = 0; toast('目前沒有新貼文，先顯示看過的');
       return;
     }
-    if (vis.length && performance.now() - kickAt < 600) return;
+    if (performance.now() - kickAt < (vis.length ? 600 : performance.now() - emptyAt > 4000 ? 1500 : 0)) return;
     kicks++; kickAt = performance.now();
     const root = document.documentElement;
     root.setAttribute('data-jj-peek', '');
