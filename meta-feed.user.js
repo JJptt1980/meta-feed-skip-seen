@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.17.3
+// @version      1.17.4
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -248,7 +248,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.17.3 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.17.4 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -505,9 +505,8 @@
   // 那裡沒有貼文「出現」，IG 就永遠不補。下面的墊高拿掉，滑再快也停在最後一篇；真的跑到沒貼文的地方就拉回最近一篇
   if (SITE === 'ig') {
     addStyle('[data-jj-list]{padding-bottom:80px!important}');
-    let listEl = null, lastCheck = 0, timer = 0;
+    let listEl = null, timer = 0;
     const guard = () => {
-      lastCheck = performance.now();
       if (!isFeed()) return;
       const all = document.querySelectorAll('article');
       if (!all.length) return;
@@ -522,8 +521,7 @@
     };
     addEventListener('scroll', e => {
       if (!e.isTrusted) return;
-      clearTimeout(timer); timer = setTimeout(() => cost(guard), 120);
-      if (performance.now() - lastCheck > 100) cost(guard);
+      clearTimeout(timer); timer = setTimeout(() => cost(guard), 120); // 1.17.4：捲動中不量位置（會逼重排版），停下來才看
     }, { passive: true });
     setInterval(() => { if (!document.hidden && !scrolling()) cost(guard); }, 1000);
   }
