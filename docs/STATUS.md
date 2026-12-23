@@ -1,6 +1,7 @@
 # STATUS
 
 ## 目前進度
+- 2026-12-23 19:12 1.16.0（使用者看 Beta Threads 要的）：①頭像與 ID 並列、內文移到頭像下佔滿整行：Threads 貼文是 `48px 1fr` 格子，widenPosts() 標 data-jj-g=head／body／line，用 CSS 改 grid 位置；Threads 不再多加左右 12px。②字縮 10%（1.2→1.08 倍，15→16.2px）、行距 1.4→1.2（多出的部分減半），行高連外層區塊一起改。③深色模式整頁純黑：覆蓋 --background-primary 等變數。④上下白邊來自 Threads manifest 的 theme_color／background_color＝#ffffff，把 manifest 連結換成改黑的 data: 版（第一次開只存檔、之後才換）。只改 Threads，IG、FB 沒動。無頭瀏覽器（未登入）實測版面、字級、底色正確；React #418 錯誤是 Threads 自己的，沒腳本也有。X200 Pro Beta 19:17 截圖確認：內文滿版、整頁純黑、狀態列和導覽列都黑（捷徑要重開兩三次才讀到新 manifest；所以 11-25「Firefox 不會因頁面 manifest 更新捷徑」至少對 Threads 的顏色不成立）。關捷徑視窗用 `am stack remove <taskId>`，返回鍵會被防誤觸擋。主 Firefox 還沒裝 1.16.0。
 - 2026-12-22 21:56 1.15.0：使用者在 Beta Threads 說頭像縮 10%、拖動不順。頭像 transform:scale(.9)（Beta 實測 36px→32.4px）；MutationObserver 原本每次變動就跑 hideAds／hideSeen／scaleText 三遍（每遍讀全部貼文 textContent），改成 rAF 合併、至少隔 100ms。拖動順不順要使用者手感確認。兩個 Firefox 都按了更新（Beta 已確認 v1.15.0）。
 - 2026-12-22 21:42 1.14.2：↻ 從 top:12px 移到 76px（使用者說 Beta Threads 的 ↻ 跟圖示重疊＝蓋到 Threads logo）。Beta 也把 VM 的 Meta、JJ Sans 兩份關掉（只留篡改猴），右下角那顆舊 ↻ 跟著消失。兩個 Firefox 都已裝 1.14.2，截圖確認 ↻ 在標題列下方、不蓋 logo。
 - 2026-12-22 21:24 主 Firefox 重複已解：VM 那份 Meta 腳本關掉（VM 小視窗顯示 0/3），只剩篡改猴 1.14.1，#jjDebug 顯示 v1.14.1、內文 18px。
