@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.17.0
+// @version      1.17.1
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -26,6 +26,26 @@
   const host = location.hostname;
   const SITE = host.includes('facebook') ? 'fb' : host.includes('instagram') ? 'ig' : 'th';
   const FB_DESKTOP = host === 'www.facebook.com';
+  // 1.17.1：量滑動順不順。網址加 #jjFps 顯示流暢度；#jjFpsOff 同時把腳本其他功能全關，用來對照
+  const FPS = /jjFps/.test(location.hash);
+  let costMs = 0, costMax = 0;
+  const cost = f => { if (!FPS) return f(); const t = performance.now(); try { return f(); } finally { const d = performance.now() - t; costMs += d; if (d > costMax) costMax = d; } };
+  if (FPS) {
+    let prev = 0, sc = 0, n = 0, sum = 0, slow = 0, worst = 0, jump = 0, box = null;
+    const off = /jjFpsOff/.test(location.hash);
+    addEventListener('scroll', () => { sc = performance.now(); }, { passive: true, capture: true });
+    const f = t => {
+      if (prev && performance.now() - sc < 120) { const d = t - prev; n++; sum += d; if (d > 34) slow++; if (d > 100) jump++; if (d > worst) worst = d; }
+      prev = t; requestAnimationFrame(f);
+    };
+    requestAnimationFrame(f);
+    setInterval(() => {
+      if (!document.body || performance.now() - sc < 400) return;
+      if (!box) { box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#ff0;color:#000;font:15px/1.3 monospace;padding:6px'; document.body.appendChild(box); }
+      box.textContent = (off ? '腳本關' : '腳本開') + ' 滑動' + n + '格 每秒' + (n ? (1000 * n / sum).toFixed(0) : 0) + '格 卡(>34ms)' + (n ? (100 * slow / n).toFixed(1) : 0) + '% 大卡(>100ms)' + jump + '次 最久' + worst.toFixed(0) + 'ms 腳本共' + costMs.toFixed(0) + 'ms 單次最久' + costMax.toFixed(0) + 'ms';
+    }, 1000);
+    if (off) return;
+  }
   const KEY = 'jjSeen';
   const MAX = 4000;
   const SEEN_MS = 1000;
@@ -126,9 +146,9 @@
     addEventListener('load', () => setTimeout(() => { swap(); mo.disconnect(); }, 3000));
   }
   // 1.16.0：Threads 貼文是「48px 頭像欄＋內文欄」的格子；標出 ID 列和內文，CSS 讓內文移到頭像下面、佔滿整行
-  function widenPosts() {
+  function widenPosts(list = posts()) {
     if (!L || !L.wide) return;
-    for (const post of posts()) for (const g of post.querySelectorAll('[data-pressable-container]>div:not([data-jj-gn])')) {
+    for (const post of list) for (const g of post.querySelectorAll('[data-pressable-container]>div:not([data-jj-gn])')) {
       const cs = getComputedStyle(g);
       if (cs.display !== 'grid' || !/^48px \S+$/.test(cs.gridTemplateColumns)) continue;
       const kids = [...g.children].map(k => { const c = getComputedStyle(k); return [k, c.gridColumnStart, c.gridRowStart]; });
@@ -183,9 +203,9 @@
   if (L && SITE === 'ig') addStyle('[data-jj-tray]{zoom:.5}[data-jj-tray] span,[data-jj-tray] div{font-size:20px!important;line-height:1.2!important}');
   // 每篇貼文裡「自己有字」的元素，照目前字級放大 L.scale 倍（只調一次，記 data-jj-fs）
   // 子元素若只是繼承已放大過的父元素字級，就不再放大，避免越放越大
-  function scaleText() {
+  function scaleText(list = posts()) {
     if (!L || FB_DESKTOP || L.scale === 1) return;
-    for (const post of posts()) {
+    for (const post of list) {
       const len = post.textContent.length;
       if (post._jjFsLen === len) continue;
       post._jjFsLen = len;
@@ -218,7 +238,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.17.0 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.17.1 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -280,12 +300,8 @@
     if (SITE === 'fb') return p === '/' || p === '/home.php';
     return p === '/';
   }
-  function posts() {
-    if (SITE === 'th') return [...document.querySelectorAll('[data-pagelet^="threads_feed_"]')];
-    if (SITE === 'ig') return [...document.querySelectorAll('article')];
-    if (FB_DESKTOP) return [...document.querySelectorAll('[aria-posinset]')];
-    return [...document.querySelectorAll('[data-tracking-duration-id]')];
-  }
+  const POST = SITE === 'th' ? '[data-pagelet^="threads_feed_"]' : SITE === 'ig' ? 'article' : FB_DESKTOP ? '[aria-posinset]' : '[data-tracking-duration-id]';
+  function posts() { return [...document.querySelectorAll(POST)]; }
   const TIME_RE = /^(\d+\s*(秒|分鐘|小時|天|週|周|個月|年)|昨天|剛剛|\d+月\d+日|\d{4}年)/;
   function postId(el) {
     if (SITE === 'th') {
@@ -331,15 +347,17 @@
     if (SITE === 'fb') return /贊助|Sponsored/.test((el.innerText || '').slice(0, 150));
     // IG、Threads：貼文開頭幾行有一行就是「贊助」
     // 1.17.0（使用者 12-23）：IG 名字下面標「為你推薦」的貼文也藏
+    // 1.17.1：innerText 會逼重排版；先用便宜的 textContent 看有沒有這些字，沒有就不用往下查
+    if (!/贊助|赞助|Sponsored|廣告|為你推薦|Suggested/i.test(el.textContent)) return false;
     return (el.innerText || '').split('\n').slice(0, 8).some(l => AD_RE.test(l.trim()) || (SITE === 'ig' && /^(為你推薦|Suggested for you)$/i.test(l.trim())));
   }
   // 加速：innerText 會逼瀏覽器重排版，很慢。每篇記住上次檢查時的字數（textContent 不用排版），字數沒變就不再檢查
   const adLen = new WeakMap(), seenLen = new WeakMap();
   let adCount = 0;
-  function hideAds() {
+  function hideAds(list = posts()) {
     if (showAds || !isFeed()) return 0;
     let n = 0;
-    for (const el of posts()) {
+    for (const el of list) {
       if (el.style.display === 'none' || el.hasAttribute('data-jj-ad')) continue;
       const L = el.textContent.length;
       if (L < 2 || adLen.get(el) === L) continue; // 還沒載入內容，或上次檢查後沒變
@@ -351,10 +369,10 @@
   }
 
   // ---------- 一出現就藏掉看過的（只在首頁動態）----------
-  function hideSeen(force) {
+  function hideSeen(force, list = posts()) {
     if (paused || !isFeed()) return 0;
     let n = 0;
-    for (const el of posts()) {
+    for (const el of list) {
       if (el.hasAttribute('data-jj-seen-hidden') || el.hasAttribute('data-jj-ad')) continue;
       const L = el.textContent.length;
       if (!force && seenLen.get(el) === L) continue;
@@ -378,13 +396,14 @@
     }
   }, { threshold: [0, 0.5] });
   const watched = new WeakSet();
-  function watch() {
-    for (const el of posts()) {
+  function watch(list = posts()) {
+    for (const el of list) {
       if (watched.has(el)) continue;
       watched.add(el); io.observe(el);
     }
   }
 
+  let appCheck = true; // IG 橫幅檢查：網頁有變才查
   // 打開頁面時藏掉的篇數，累計後提示一次
   let loadHidden = 0, loadAds = 0, loadToastTimer = 0;
   let btn;
@@ -397,16 +416,16 @@
       // 1.14.2：top 12→76px，不再蓋住 Threads 標題列 logo（使用者 12-22 回報重疊）
       // 1.12.0：縮小、不蓋字——平常藏起來，往上捲（想回頂端）時才浮出來，停 2.5 秒自己淡出；在最上面時下拉就能更新，不顯示
       btn.style.cssText = 'position:fixed;left:50%;top:76px;margin-left:-18px;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font:20px/36px system-ui,sans-serif;text-align:center;z-index:2147483646;touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.4);transition:opacity .2s,transform .2s;opacity:0;transform:translateY(-48px);pointer-events:none';
-      let lastY = 0, hideT = 0;
+      let lastY = 0, hideT = 0, shown = false;
+      const vis = v => {
+        if (v === shown) return;
+        shown = v; btn.style.opacity = v ? '1' : '0'; btn.style.transform = v ? 'none' : 'translateY(-48px)'; btn.style.pointerEvents = v ? 'auto' : 'none';
+      };
       addEventListener('scroll', () => {
         const y = (document.scrollingElement || document.documentElement).scrollTop;
         const show = y > 300 && y < lastY - 2;
-        if (show) {
-          btn.style.opacity = '1'; btn.style.transform = 'none'; btn.style.pointerEvents = 'auto';
-          clearTimeout(hideT); hideT = setTimeout(() => { btn.style.opacity = '0'; btn.style.transform = 'translateY(-48px)'; btn.style.pointerEvents = 'none'; }, 2500);
-        } else if (y > lastY + 2 || y <= 300) {
-          clearTimeout(hideT); btn.style.opacity = '0'; btn.style.transform = 'translateY(-48px)'; btn.style.pointerEvents = 'none';
-        }
+        if (show) { vis(true); clearTimeout(hideT); hideT = setTimeout(() => vis(false), 2500); }
+        else if (shown && (y > lastY + 2 || y <= 300)) { clearTimeout(hideT); vis(false); }
         lastY = y;
       }, { passive: true });
       btn.addEventListener('click', e => {
@@ -418,28 +437,37 @@
     if (!btn.isConnected) document.body.appendChild(btn);
     btn.style.display = '';
   }
-  function tick() {
-    refreshBtn();
-    const a = hideAds();
-    watch();
-    const n = hideSeen();
+  let lastScroll = 0;
+  addEventListener('scroll', e => { if (e.isTrusted) lastScroll = performance.now(); }, { passive: true, capture: true });
+  const scrolling = () => performance.now() - lastScroll < 300;
+  function work(list) {
+    const a = hideAds(list);
+    watch(list);
+    const n = hideSeen(false, list);
+    widenPosts(list); scaleText(list);
     if (n || a) {
       loadHidden += n; loadAds += a; clearTimeout(loadToastTimer);
       loadToastTimer = setTimeout(() => {
-        const msg = [loadHidden ? '跳過 ' + loadHidden + ' 篇看過的' : '', loadAds ? '藏 ' + loadAds + ' 則廣告' : ''].filter(Boolean).join('、');
+        const msg = [loadHidden ? '跳過 ' + loadHidden + ' 篇看過的' : '', loadAds ? '藏 ' + loadAds + ' 則廣告或推薦' : ''].filter(Boolean).join('、');
         toast(msg); loadHidden = 0; loadAds = 0;
       }, 800);
     }
   }
+  // 全部掃一遍：開頁一次，之後網頁有變而且手沒在滑時，最多每 1.5 秒一次（補漏）
+  let needSweep = false;
+  function tick() { needSweep = false; refreshBtn(); work(posts()); shrinkTray(); hideSuggest(); }
+  setInterval(() => { if (needSweep && !scrolling() && !document.hidden) cost(tick); }, 1500);
   // 網頁一直在變（載入、捲動），最多每 200ms 檢查一次，不要每一格畫面都檢查
   // 1.15.0：拖動不順——原本網頁每變一次就把全部貼文掃三遍；改成一個畫面最多一次、且至少隔 100ms（仍在畫面畫出來前做，不會閃）
   let fastQueued = false, fastLast = 0;
   // 1.17.0（使用者 12-23「loading 很慢」）：整批都看過、全藏掉時，網站的「快到底了」偵測不會再觸發，會一直轉圈。
   // 不夠一頁就把藏起來的先佔位（看不見）一下再收起來，讓網站以為捲動過、去載下一批；空的時候每 0.2 秒試一次，1.8 秒還是空的就先顯示看過的
-  addStyle('html[data-jj-peek] [data-jj-seen-hidden],html[data-jj-peek] [data-jj-ad]{display:block!important;visibility:hidden!important}');
-  let kicks = 0, kickPosts = -1, emptyAt = 0, kickAt = 0, tFirst = 0, tShow = 0;
+  addStyle('[data-jj-peek][data-jj-seen-hidden],[data-jj-peek][data-jj-ad]{display:block!important;visibility:hidden!important}');
+  let kicks = 0, kickPosts = -1, emptyAt = 0, kickAt = 0, tFirst = 0, tShow = 0, kickLook = 0;
   function kickLoad() {
     if (paused || !isFeed() || document.hidden || FB_DESKTOP) return;
+    if (scrolling() || (tShow && !emptyAt && performance.now() - kickLook < 600)) return;
+    kickLook = performance.now();
     const all = posts(), hid = all.filter(el => el.hasAttribute('data-jj-seen-hidden')), ads = all.filter(el => el.hasAttribute('data-jj-ad'));
     if (all.length && !tFirst) tFirst = performance.now();
     if (!hid.length && !ads.length) { kicks = 0; emptyAt = 0; if (all.length && !tShow) tShow = performance.now(); return; }
@@ -447,6 +475,9 @@
     if (vis.length) { emptyAt = 0; if (!tShow) tShow = performance.now(); } else if (!emptyAt) emptyAt = performance.now();
     const last = vis[vis.length - 1];
     if (last && last.getBoundingClientRect().bottom > innerHeight * 1.2) { kicks = 0; return; }
+    // 1.17.1：只撐開最後一篇看得到的「下面」那些；上面的一撐開，畫面會整個跳掉
+    const peek = [...hid, ...ads].filter(el => !last || (last.compareDocumentPosition(el) & 4));
+    if (!peek.length) return;
     if (all.length !== kickPosts) { kickPosts = all.length; if (vis.length) kicks = 0; }
     if (vis.length ? kicks >= 6 : hid.length && performance.now() - emptyAt > 1800) {
       if (vis.length) return;
@@ -456,23 +487,39 @@
     }
     if (performance.now() - kickAt < (vis.length ? 600 : performance.now() - emptyAt > 4000 ? 1500 : 0)) return;
     kicks++; kickAt = performance.now();
-    const root = document.documentElement;
-    root.setAttribute('data-jj-peek', '');
-    setTimeout(() => { root.removeAttribute('data-jj-peek'); dispatchEvent(new Event('scroll')); }, 70);
+    peek.forEach(el => el.setAttribute('data-jj-peek', ''));
+    setTimeout(() => { peek.forEach(el => el.removeAttribute('data-jj-peek')); dispatchEvent(new Event('scroll')); }, 70);
   }
-  setInterval(kickLoad, 200);
+  setInterval(() => cost(kickLoad), 200);
+  // 1.17.1：只處理有變動的那幾篇。原本網頁每動一下（影片播放也算）就把全部貼文掃好幾遍，滑動會卡
+  const dirty = new Set();
+  let outside = false, lastOutside = 0;
   function fastPass() {
     fastQueued = false; fastLast = performance.now();
-    hideAds(); hideSeen(); widenPosts(); shrinkTray(); hideSuggest(); scaleText();
+    const list = [...dirty].filter(el => el.isConnected); dirty.clear();
+    if (list.length) work(list);
+    if (outside && fastLast - lastOutside > 400) { outside = false; lastOutside = fastLast; refreshBtn(); shrinkTray(); hideSuggest(); }
   }
   function queueFast() {
     if (fastQueued) return;
     fastQueued = true;
     const wait = 100 - (performance.now() - fastLast);
-    if (wait > 0) setTimeout(() => requestAnimationFrame(fastPass), wait);
-    else requestAnimationFrame(fastPass);
+    if (wait > 0) setTimeout(() => requestAnimationFrame(() => cost(fastPass)), wait);
+    else requestAnimationFrame(() => cost(fastPass));
   }
-  const mo = new MutationObserver(() => { queueFast(); if (!mo.pending) { mo.pending = true; setTimeout(() => { mo.pending = false; tick(); }, 200); } });
+  const mo = new MutationObserver(recs => cost(() => {
+    for (const m of recs) {
+      const t = m.target, p = t.closest && t.closest(POST);
+      if (p) { dirty.add(p); continue; }
+      for (const n of m.addedNodes) {
+        if (n.nodeType !== 1) continue;
+        outside = true;
+        if (n.matches(POST)) dirty.add(n); else if (n.firstElementChild) n.querySelectorAll(POST).forEach(x => dirty.add(x));
+      }
+    }
+    needSweep = appCheck = true;
+    if (dirty.size || outside) queueFast();
+  }));
   function start() { mo.observe(document.documentElement, { childList: true, subtree: true }); tick(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
@@ -527,8 +574,9 @@
     const APP = new Set(['使用應用程式', '開啟應用程式', '在應用程式中開啟', '使用应用', '打开应用', 'Open app', 'Use the app', 'Open in app', 'Use app']);
     const NOTIF = /^(開啟通知|打开通知|Turn on Notifications)$/;
     const LATER = /^(稍後再說|稍后再说|Not Now|以後再說)$/;
-    setInterval(() => {
-      if (!document.body) return;
+    setInterval(() => cost(() => {
+      if (!document.body || !appCheck || scrolling()) return;
+      appCheck = false;
       const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let t = w.nextNode(); t; t = w.nextNode()) {
         const s = t.nodeValue.trim();
@@ -551,7 +599,7 @@
         const later = [...d.querySelectorAll('button,[role="button"]')].find(b => LATER.test(b.textContent.trim()));
         if (later) { d.dataset.jjNotif = '1'; later.click(); }
       });
-    }, 1000);
+    }), 1000);
   }
 
   // ---------- 返回防誤觸（手機） ----------
