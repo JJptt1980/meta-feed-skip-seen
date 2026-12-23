@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.18.1
+// @version      1.18.2
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -149,6 +149,7 @@
         m.start_url = new URL(m.start_url, src).href;
         m.scope = new URL(m.scope || '/', src).href;
         for (const i of m.icons || []) i.src = new URL(i.src, src).href;
+        if (SITE === 'fb') { m._jj = [m.display, m.start_url, m.scope, m.theme_color].join(' '); m.display = 'standalone'; } // 1.18.2：不顯示網址列
         m.theme_color = m.background_color = '#000000';
         localStorage.setItem(KEY, JSON.stringify(m));
       }).catch(() => {});
@@ -251,7 +252,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.18.1 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.18.2 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -275,6 +276,8 @@
         info += ' | 深色' + matchMedia('(prefers-color-scheme:dark)').matches + ' 首頁' + isFeed() + ' 改黑' + document.querySelectorAll('[data-jj-blk]').length;
         const mf = document.querySelector('link[rel="manifest"]'), th = document.querySelector('meta[name="theme-color"]');
         info += ' 設定檔' + (mf ? mf.getAttribute('href').slice(0, 40) : '無') + ' 主題色' + (th ? th.content : '無');
+        try { info += ' 原設定[' + JSON.parse(localStorage.getItem('jjFbManifest'))._jj + ']'; } catch (e) { info += ' 原設定[讀不到]'; }
+        info += ' 捲' + Math.round(scrollY) + '/' + document.documentElement.scrollHeight + ' 高' + innerHeight + ' 篇' + posts().map(x => (x.hasAttribute('data-jj-ad') ? '廣' : x.hasAttribute('data-jj-seen-hidden') ? '看' : '') + Math.round(x.getBoundingClientRect().top) + ':' + x.offsetHeight).join(',');
         for (const [x, y] of [[8, 30], [innerWidth / 2, innerHeight * .5]]) {
           info += ' | ';
           for (let e = document.elementFromPoint(x, y), i = 0; e && i < 9; i++, e = e.parentElement) { const c = getComputedStyle(e); info += '<' + e.tagName + (e.hasAttribute('data-jj-blk') ? '*' : '') + c.backgroundColor.replace(/rgba?|[() ]/g, '') + (c.backgroundImage !== 'none' ? '圖' + c.backgroundImage.slice(0, 40) : ''); }
@@ -499,7 +502,7 @@
   function blackFb(roots) {
     if (!FB_BLACK || !isFeed()) return;
     const hit = [];
-    for (const root of roots) for (const el of [root, ...root.querySelectorAll('div,section,header,nav,main')]) {
+    for (const root of roots) for (const el of [root, ...root.querySelectorAll('div,section,header,nav,main,span')]) {
       if (blkSeen.has(el)) continue;
       blkSeen.add(el);
       const c = getComputedStyle(el), k = [];
