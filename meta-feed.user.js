@@ -80,7 +80,12 @@
     (function put() { const p = document.head || document.documentElement; if (p) p.appendChild(el); else setTimeout(put, 0); })();
     return el;
   }
-  addStyle('[data-jj-seen-hidden],[data-jj-ad]{display:none!important}');
+  // 1.17.1：IG 只畫十幾篇、下面墊空白，等最後幾篇「出現在畫面上」才補下一批。藏的若用 display:none 就永遠不算出現，
+  // 會滑進一整片空白；所以 IG 改成壓到 1px 高、看不見，但還在原位
+  const HIDE_CSS = SITE === 'ig' ? 'display:block!important;height:1px!important;min-height:0!important;max-height:1px!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important;visibility:hidden!important;pointer-events:none!important' : 'display:none!important';
+  addStyle('[data-jj-seen-hidden],[data-jj-ad]{' + HIDE_CSS + '}[data-jj-seen-hidden] *,[data-jj-ad] *{' + (SITE === 'ig' ? 'visibility:hidden!important' : '') + '}');
+  const hideEl = el => { if (SITE !== 'ig') el.style.display = 'none'; };
+  const isHid = el => el.hasAttribute('data-jj-seen-hidden') || el.hasAttribute('data-jj-ad');
   // 1.10.0：版面 A（緊湊）／B（寬鬆），數字照 Gemini 看改前截圖給的建議；預設 A（1.11.0 起），選單切換
   const LAYOUTS = {
     // 1.14.0：字改成「照原本大小放大幾倍」（JS 逐一調），不再猜網站用哪個元素放內文
@@ -367,7 +372,7 @@
       const L = el.textContent.length;
       if (L < 2 || adLen.get(el) === L) continue; // 還沒載入內容，或上次檢查後沒變
       adLen.set(el, L);
-      if (isAd(el)) { el.style.display = 'none'; el.setAttribute('data-jj-ad', '1'); n++; }
+      if (isAd(el)) { hideEl(el); el.setAttribute('data-jj-ad', '1'); n++; }
     }
     adCount += n;
     return n;
@@ -384,7 +389,7 @@
       const id = postId(el);
       if (id) seenLen.set(el, L); // 算不出識別（還沒載完）就下次再算
       if (id && hideSet.has(id)) {
-        el.style.display = 'none'; el.setAttribute('data-jj-seen-hidden', '1'); n++;
+        hideEl(el); el.setAttribute('data-jj-seen-hidden', '1'); n++;
       }
     }
     return n;
@@ -396,7 +401,7 @@
     for (const e of entries) {
       const el = e.target;
       if (e.isIntersecting && e.intersectionRatio >= 0.5) {
-        if (!timers.has(el)) timers.set(el, setTimeout(() => { markSeen(postId(el)); timers.delete(el); }, SITE === 'ig' ? 2000 : SEEN_MS)); // 1.17.0：IG 滑過去就算看過太鬆，改停 2 秒
+        if (!timers.has(el)) timers.set(el, setTimeout(() => { if (!isHid(el)) markSeen(postId(el)); timers.delete(el); }, SITE === 'ig' ? 2000 : SEEN_MS)); // 1.17.0：IG 滑過去就算看過太鬆，改停 2 秒
       } else if (timers.has(el)) { clearTimeout(timers.get(el)); timers.delete(el); }
     }
   }, { threshold: [0, 0.5] });
@@ -467,7 +472,7 @@
   let fastQueued = false, fastLast = 0;
   // 1.17.0（使用者 12-23「loading 很慢」）：整批都看過、全藏掉時，網站的「快到底了」偵測不會再觸發，會一直轉圈。
   // 不夠一頁就把藏起來的先佔位（看不見）一下再收起來，讓網站以為捲動過、去載下一批；空的時候每 0.2 秒試一次，1.8 秒還是空的就先顯示看過的
-  addStyle('[data-jj-peek][data-jj-seen-hidden],[data-jj-peek][data-jj-ad]{display:block!important;visibility:hidden!important}');
+  addStyle('[data-jj-peek][data-jj-seen-hidden],[data-jj-peek][data-jj-ad]{display:block!important;height:auto!important;max-height:none!important;visibility:hidden!important}');
   let kicks = 0, kickPosts = -1, emptyAt = 0, kickAt = 0, tFirst = 0, tShow = 0, kickLook = 0;
   function kickLoad() {
     if (paused || !isFeed() || document.hidden || FB_DESKTOP) return;
@@ -750,7 +755,7 @@
 
   function visiblePosts() {
     const h = innerHeight;
-    return posts().filter(el => { if (el.style.display === 'none') return false; const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < h && r.height > 0; });
+    return posts().filter(el => { if (el.style.display === 'none' || isHid(el)) return false; const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < h && r.height > 0; });
   }
   // Threads 首頁鈕：已在首頁時點它，Threads 會向伺服器抓一批新的動態（不用整頁重新載入）
   function thHomeLink() {
