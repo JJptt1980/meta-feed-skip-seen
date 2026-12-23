@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.17.1
+// @version      1.17.2
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -248,7 +248,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.17.1 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.17.2 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -501,6 +501,32 @@
     setTimeout(() => { peek.forEach(el => el.removeAttribute('data-jj-peek')); dispatchEvent(new Event('scroll')); }, 70);
   }
   setInterval(() => cost(kickLoad), 200);
+  // 1.17.2（使用者 12-23「滑一滑全黑」）：IG 在還沒畫的貼文處墊一大塊 padding，快滑會衝過最後一篇、掉進空白，
+  // 那裡沒有貼文「出現」，IG 就永遠不補。下面的墊高拿掉，滑再快也停在最後一篇；真的跑到沒貼文的地方就拉回最近一篇
+  if (SITE === 'ig') {
+    addStyle('[data-jj-list]{padding-bottom:80px!important}');
+    let listEl = null, lastCheck = 0, timer = 0;
+    const guard = () => {
+      lastCheck = performance.now();
+      if (!isFeed()) return;
+      const all = document.querySelectorAll('article');
+      if (!all.length) return;
+      if (!listEl || !listEl.isConnected || !listEl.contains(all[0])) {
+        listEl = null;
+        for (let e = all[0].parentElement; e && e !== document.body && e.tagName !== 'MAIN'; e = e.parentElement)
+          if (parseFloat(getComputedStyle(e).paddingBottom) > 300) { listEl = e; e.setAttribute('data-jj-list', ''); break; }
+      }
+      const h = innerHeight, bottom = all[all.length - 1].getBoundingClientRect().bottom, top = all[0].getBoundingClientRect().top;
+      if (bottom < h * 0.15) scrollBy(0, bottom - h * 0.7);
+      else if (top > h * 0.85 && scrollY > h * 2) scrollBy(0, top - h * 0.3);
+    };
+    addEventListener('scroll', e => {
+      if (!e.isTrusted) return;
+      clearTimeout(timer); timer = setTimeout(() => cost(guard), 120);
+      if (performance.now() - lastCheck > 100) cost(guard);
+    }, { passive: true });
+    setInterval(() => { if (!document.hidden && !scrolling()) cost(guard); }, 1000);
+  }
   // 1.17.1：只處理有變動的那幾篇。原本網頁每動一下（影片播放也算）就把全部貼文掃好幾遍，滑動會卡
   const dirty = new Set();
   let outside = false, lastOutside = 0;
