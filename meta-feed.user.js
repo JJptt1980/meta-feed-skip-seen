@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.17.4
+// @version      1.18.0
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -109,10 +109,13 @@
   // 1.16.0（使用者 12-23）：Threads 字再縮 10%（1.2→1.08）、行距多出的部分減半（1.4→1.2）、內文排滿整行；
   // Threads 自己左右已有 12px，不再多加
   if (L && layout === 'A' && SITE === 'th') Object.assign(L, { scale: 1.08, lh: 1.2, pad: 0, wide: true });
+  // 1.18.0（使用者 12-23「看fb捷徑」「有什麼可以改」）：手機版 FB 的寬度和文字框高度都是寫死的，
+  // 左右加留白會把整篇推出右邊、字放大會被裁半行又跟「關注」疊住；所以 FB 不加留白、不放大、不縮頭像，只留貼文間距
+  if (L && SITE === 'fb') Object.assign(L, { scale: 1, pad: 0, avatar: 1 });
   if (L && !FB_DESKTOP) {
     const P = SITE === 'th' ? '[data-pagelet^="threads_feed_"]' : SITE === 'ig' ? 'article' : '[data-tracking-duration-id]';
     addStyle(
-      P + '{padding-left:' + L.pad + 'px!important;padding-right:' + L.pad + 'px!important;margin-bottom:' + L.gap + 'px!important;border-bottom:' + L.line + '!important}' +
+      P + '{' + (SITE === 'fb' ? '' : 'padding-left:' + L.pad + 'px!important;padding-right:' + L.pad + 'px!important;') + 'margin-bottom:' + L.gap + 'px!important;border-bottom:' + L.line + '!important}' +
       P + ' time,' + P + ' abbr{color:' + L.sub + '!important}' +
       // 1.15.0：頭像縮小 10%（使用者 12-22）
       P + ' img[alt*="大頭貼照"],' + P + ' img[alt*="profile picture" i]{transform:scale(' + (L.avatar || 1) + ');border-radius:50%!important}' +
@@ -123,13 +126,13 @@
   }
   // 1.16.0（使用者 12-23）：Threads 深色模式整頁純黑（原本是 #101010），最上面狀態列、最下面導覽列也要黑
   // 1.17.0：IG 也一樣（原本底色 rgb(12,16,20)、上下邊條白色）
-  if (L && (SITE === 'th' || SITE === 'ig') && matchMedia('(prefers-color-scheme:dark)').matches) {
+  if (L && !FB_DESKTOP && matchMedia('(prefers-color-scheme:dark)').matches) {
     addStyle((SITE === 'ig' ? ':root,.__fb-dark-mode,.__ig-dark-mode{--ig-primary-background:0,0,0!important;--background-primary:#000!important}' : '') +
       (SITE !== 'th' ? '' : ':root.__fb-dark-mode,.__fb-dark-mode{' + ['--background-primary', '--background-secondary', '--barcelona-header-background', '--barcelona-side-navigation-background', '--barcelona-insights-background'].map(v => v + ':#000!important').join(';') + '}') +
-      'html.__fb-dark-mode,html.__fb-dark-mode body{background:#000!important}');
+      'html.__fb-dark-mode,html.__fb-dark-mode body{background:#000!important}' + (SITE === 'fb' ? 'html,body,[data-jj-blk]{background-color:#000!important}' : ''));
     // 捷徑開的視窗，上下邊條顏色來自網站的 manifest（Threads 寫死白色）。換成改黑的同一份；
     // Firefox 在網頁剛載完就讀，來不及現抓，所以用上次存的，再順手更新存檔（第一次開只存、之後才生效）
-    const KEY = SITE === 'th' ? 'jjThManifest' : 'jjIgManifest';
+    const KEY = { th: 'jjThManifest', ig: 'jjIgManifest', fb: 'jjFbManifest' }[SITE];
     let saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {}
     let done = false;
     const swap = () => {
@@ -248,7 +251,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.17.4 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.18.0 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -312,7 +315,7 @@
   }
   const POST = SITE === 'th' ? '[data-pagelet^="threads_feed_"]' : SITE === 'ig' ? 'article' : FB_DESKTOP ? '[aria-posinset]' : '[data-tracking-duration-id]';
   function posts() { return [...document.querySelectorAll(POST)]; }
-  const TIME_RE = /^(\d+\s*(秒|分鐘|小時|天|週|周|個月|年)|昨天|剛剛|\d+月\d+日|\d{4}年)/;
+  const TIME_RE = /^(\d+\s*(秒|分鐘|分钟|小時|小时|天|週|周|個月|个月|年)|昨天|剛剛|刚刚|\d+月\d+日|\d{4}年)/;
   function postId(el) {
     if (SITE === 'th') {
       const a = el.querySelector('a[href*="/post/"]');
@@ -354,7 +357,7 @@
       }
       return true;
     }
-    if (SITE === 'fb') return /贊助|Sponsored/.test((el.innerText || '').slice(0, 150));
+    if (SITE === 'fb') return /贊助|赞助|Sponsored/.test((el.innerText || '').slice(0, 150));
     // IG、Threads：貼文開頭幾行有一行就是「贊助」
     // 1.17.3：標「為你推薦」的貼文不藏（1.17.0～1.17.2 藏過）。追蹤的人看完後 IG 給的幾乎全是推薦，全藏會整頁黑、一直載；只拿掉追蹤卡片（hideSuggest）
     // 1.17.1：innerText 會逼重排版；先用便宜的 textContent 看有沒有這些字，沒有就不用往下查
@@ -454,7 +457,7 @@
     const a = hideAds(list);
     watch(list);
     const n = hideSeen(false, list);
-    widenPosts(list); scaleText(list);
+    widenPosts(list); scaleText(list); blackFb(list);
     if (n || a) {
       loadHidden += n; loadAds += a; clearTimeout(loadToastTimer);
       loadToastTimer = setTimeout(() => {
@@ -465,7 +468,20 @@
   }
   // 全部掃一遍：開頁一次，之後網頁有變而且手沒在滑時，最多每 1.5 秒一次（補漏）
   let needSweep = false;
-  function tick() { needSweep = false; refreshBtn(); work(posts()); shrinkTray(); hideSuggest(); }
+  // 1.18.0：手機版 FB 的深灰底（#242526、#18191a、#050505）改純黑；沒有顏色變數可改，只好看實際底色，每個元素只看一次
+  const blkSeen = new WeakSet(), FB_GREY = /^rgb\((36, 37, 38|24, 25, 26|5, 5, 5|28, 28, 29|37, 39, 40)\)$/;
+  const FB_BLACK = SITE === 'fb' && !FB_DESKTOP && L && matchMedia('(prefers-color-scheme:dark)').matches;
+  function blackFb(roots) {
+    if (!FB_BLACK || !isFeed()) return;
+    const hit = [];
+    for (const root of roots) for (const el of [root, ...root.querySelectorAll('div,section,header,nav,main')]) {
+      if (blkSeen.has(el)) continue;
+      blkSeen.add(el);
+      if (FB_GREY.test(getComputedStyle(el).backgroundColor)) hit.push(el);
+    }
+    for (const el of hit) el.setAttribute('data-jj-blk', '');
+  }
+  function tick() { needSweep = false; if (document.body) blackFb([document.body]); refreshBtn(); work(posts()); shrinkTray(); hideSuggest(); }
   setInterval(() => { if (needSweep && !scrolling() && !document.hidden) cost(tick); }, 1500);
   // 網頁一直在變（載入、捲動），最多每 200ms 檢查一次，不要每一格畫面都檢查
   // 1.15.0：拖動不順——原本網頁每變一次就把全部貼文掃三遍；改成一個畫面最多一次、且至少隔 100ms（仍在畫面畫出來前做，不會閃）
