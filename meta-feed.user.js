@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.18.8
+// @version      1.18.9
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -214,6 +214,44 @@
     }
   }
   if (SITE === 'ig') addStyle('[data-jj-suggest]{display:none!important}');
+  // 1.18.9（使用者 12-26：訊息聊天室右邊的字被切掉）：訊息區比螢幕寬。哪條樣式造成的還沒在真的頁面查到，
+  // 所以用量的：只在 /messages，從外往內找「右邊超出螢幕」的那層，收到剛好；沒超出就完全不動
+  if (SITE === 'th') {
+    const chat = () => /^\/messages(\/|$)/.test(location.pathname);
+    addStyle('[data-jj-fit]{min-width:0!important;box-sizing:border-box!important;flex-shrink:1!important;overflow-wrap:anywhere!important}[data-jj-fit] *{overflow-wrap:anywhere}');
+    let fitW = 0, fitT = 0;
+    const fit = (el, lim, deep) => {
+      for (const k of el.children) {
+        if (!(k instanceof HTMLElement) || deep > 60) continue;
+        let r = k.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        // 整塊在畫面外的是滑動切頁，不是超寬；圖片影片不改
+        if (r.left >= innerWidth - 1 && !el.closest('[data-jj-fit]')) continue;
+        if (/^(IMG|VIDEO|CANVAS|BUTTON|INPUT|TEXTAREA|SCRIPT|STYLE)$/.test(k.tagName)) continue;
+        if (r.right > document.documentElement.clientWidth + 1 && r.left > -1 && lim - r.left > 40) {
+          k.style.setProperty('max-width', Math.floor(lim - r.left) + 'px', 'important');
+          k.setAttribute('data-jj-fit', '');
+          r = k.getBoundingClientRect();
+        }
+        // 本來就可以左右滑的（一排照片）裡面不動
+        const c = getComputedStyle(k);
+        if (/(auto|scroll)/.test(c.overflowX) && k.scrollWidth > k.clientWidth + 1 && r.height < innerHeight * 0.45) continue;
+        fit(k, Math.min(lim, r.right - parseFloat(c.paddingRight) - parseFloat(c.borderRightWidth)), deep + 1);
+      }
+    };
+    const run = () => {
+      fitT = 0;
+      if (!chat() || !document.body) return;
+      if (fitW !== innerWidth) { // 轉方向、分割畫面：重新量
+        fitW = innerWidth;
+        for (const e of document.querySelectorAll('[data-jj-fit]')) { e.style.removeProperty('max-width'); e.removeAttribute('data-jj-fit'); }
+      }
+      cost(() => fit(document.body, document.documentElement.clientWidth, 0));
+    };
+    const soon = () => { if (!fitT && chat()) fitT = setTimeout(run, 120); };
+    new MutationObserver(soon).observe(document, { childList: true, subtree: true });
+    addEventListener('resize', soon);
+  }
   if (L && SITE === 'ig') addStyle('[data-jj-tray]{zoom:.5}[data-jj-tray] span,[data-jj-tray] div{font-size:20px!important;line-height:1.2!important}');
   // 每篇貼文裡「自己有字」的元素，照目前字級放大 L.scale 倍（只調一次，記 data-jj-fs）
   // 子元素若只是繼承已放大過的父元素字級，就不再放大，避免越放越大
@@ -252,7 +290,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.18.8 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.18.9 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
