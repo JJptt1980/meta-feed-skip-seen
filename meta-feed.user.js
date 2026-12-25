@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.18.9
+// @version      1.18.10
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -134,6 +134,16 @@
     // Firefox 在網頁剛載完就讀，來不及現抓，所以用上次存的，再順手更新存檔（第一次開只存、之後才生效）
     const KEY = SITE === 'th' ? 'jjThManifest' : 'jjIgManifest';
     let saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {}
+    // 1.18.10（使用者要上下全黑，12-26 Threads 捷徑最上面變白）：Firefox 每次開頁只在 DOMContentLoaded 讀一次設定檔，存起來給「下次」開捷徑用。
+    // 剛啟動 Firefox 時腳本可能比那一刻晚，存進去的就是網站原本的白色；所以晚到就馬上重新載入一次（只限捷徑視窗、一分鐘內最多一次）
+    try {
+      const nv = performance.getEntriesByType('navigation')[0], last = +sessionStorage.getItem('jjLateReload') || 0;
+      if (window.top === window && SITE !== 'fb' && saved && nv && nv.domContentLoadedEventStart > 0 && performance.now() < 15000 && scrollY < 5 &&
+        !matchMedia('(display-mode: browser)').matches && Date.now() - last > 60000) {
+        sessionStorage.setItem('jjLateReload', String(Date.now()));
+        location.reload();
+      }
+    } catch (e) {}
     let done = false;
     const swap = () => {
       const meta = document.querySelector('meta[name="theme-color"]');
@@ -290,7 +300,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.18.9 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.18.10 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
