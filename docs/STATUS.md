@@ -87,3 +87,7 @@
 - 用 Firefox USB 遠端除錯（使用者同意，查完關回去）看 X200 Pro FB 網頁 App 的 DOM：暗幕是 `div.dialog-screen`（role=dialog、aria-modal、fixed、背景 rgba(0,0,0,.498)、pointer-events:none、裡面沒字但有一張隱藏的圖），「開啟應用程式」那塊（div.fixed-container.bottom）已被腳本藏掉，暗幕留著。
 - 1.7.1 的條件（蓋滿 90%、裡面沒圖）沒抓到它；1.7.2 改成：role=dialog、fixed、半透明背景、沒有任何字 → 藏。真的對話框都有字，不會誤藏（發文框測過）。
 - 在手機上直接套用後，網頁亮度從最亮 128 變回 255。
+
+## 2026-12-29 Duet 研究文件（參考用，沒逐篇核對）
+- V6 過濾社群動態牆的瀏覽器擴充和平台條款（Reddit、LinkedIn、Threads 條款讀不到）
+- 連結在本機 ~/.claude/board/duet-results.md，照編號找。引用前先打開原文核對；文件不代表使用者同意照做。
