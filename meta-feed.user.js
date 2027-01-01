@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.18.10
+// @version      1.19.0
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -42,7 +42,7 @@
     setInterval(() => {
       if (!document.body || performance.now() - sc < 400) return;
       if (!box) { box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#ff0;color:#000;font:15px/1.3 monospace;padding:6px'; document.body.appendChild(box); }
-      box.textContent = (off ? '腳本關' : '腳本開') + ' 滑動' + n + '格 每秒' + (n ? (1000 * n / sum).toFixed(0) : 0) + '格 卡(>34ms)' + (n ? (100 * slow / n).toFixed(1) : 0) + '% 大卡(>100ms)' + jump + '次 最久' + worst.toFixed(0) + 'ms 腳本共' + costMs.toFixed(0) + 'ms 單次最久' + costMax.toFixed(0) + 'ms';
+      box.textContent = (off ? '腳本關' : '腳本開') + ' 省排版' + document.querySelectorAll('[data-jj-cv]').length + '/' + document.querySelectorAll('[data-pagelet^="threads_feed_"],[data-tracking-duration-id]').length + ' 滑動' + n + '格 每秒' + (n ? (1000 * n / sum).toFixed(0) : 0) + '格 卡(>34ms)' + (n ? (100 * slow / n).toFixed(1) : 0) + '% 大卡(>100ms)' + jump + '次 最久' + worst.toFixed(0) + 'ms 腳本共' + costMs.toFixed(0) + 'ms 單次最久' + costMax.toFixed(0) + 'ms';
       // 畫面中間是什麼：由內往外的元素與高度，用來查空白
       const S = document.scrollingElement, arts = [...document.querySelectorAll('article')], H = e => Math.round(e.getBoundingClientRect().height), T = e => Math.round(e.getBoundingClientRect().top);
       let e = document.elementFromPoint(innerWidth / 2, innerHeight / 2), ch = [];
@@ -300,7 +300,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.18.10 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.19.0 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -500,11 +500,24 @@
       } else if (timers.has(el)) { clearTimeout(timers.get(el)); timers.delete(el); }
     }
   }, { threshold: [0, 0.5] });
+  // 1.19.0（使用者 2027-01-01「研究如何加速，50%」）：滑得越久貼文越多，網頁每動一下就全部重新排版。
+  // 離畫面一個螢幕以上的貼文先不排版（content-visibility），滑回來才畫。只標「已經排過、量到真正高度」的，佔位一樣高，捲動位置不會跳。
+  // IG 本來就只留十幾篇，不用。網址加 #jjCvOff 關掉，用來對照
+  const CV = (SITE === 'th' || NEST) && CSS.supports('content-visibility', 'auto') && !/jjCvOff/.test(location.hash);
+  if (CV) addStyle('[data-jj-cv]{content-visibility:auto!important}');
+  const far = CV && new IntersectionObserver(entries => {
+    for (const e of entries) {
+      const el = e.target, h = e.boundingClientRect.height; // 瀏覽器順手給的高度，不會逼重排版
+      if (e.isIntersecting || h < 80 || isHid(el) || el.hasAttribute('data-jj-cv') || !isFeed()) continue;
+      el.style.containIntrinsicBlockSize = 'auto ' + h.toFixed(1) + 'px';
+      el.setAttribute('data-jj-cv', '');
+    }
+  }, { rootMargin: '100% 0px' });
   const watched = new WeakSet();
   function watch(list = posts()) {
     for (const el of list) {
       if (watched.has(el)) continue;
-      watched.add(el); io.observe(el);
+      watched.add(el); io.observe(el); if (far) far.observe(el);
     }
   }
 
