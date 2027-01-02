@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.18.10
+// @version      1.18.11
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -267,11 +267,11 @@
   // 子元素若只是繼承已放大過的父元素字級，就不再放大，避免越放越大
   function scaleText(list = posts()) {
     if (!L || FB_DESKTOP || L.scale === 1) return;
+    const todo = []; // 1.18.11：全部量完再一起改；一篇一篇量完就改，每篇都要重算樣式
     for (const post of list) {
       const len = post.textContent.length;
       if (post._jjFsLen === len) continue;
       post._jjFsLen = len;
-      const todo = [];
       for (const el of post.querySelectorAll('span,div,a,time,abbr,h1,h2,h3,h4,strong,b,p')) {
         if (el.hasAttribute('data-jj-fs')) continue;
         let own = false;
@@ -285,14 +285,14 @@
         if (L.wide) { box = el; while (box && box !== post && getComputedStyle(box).display === 'inline') box = box.parentElement; if (box === el || box === post) box = null; }
         todo.push([el, fs, box]);
       }
-      for (const [el, fs, box] of todo) {
-        if (box) box.style.setProperty('line-height', (fs * L.scale * L.lh).toFixed(1) + 'px', 'important');
-        el.style.setProperty('font-size', (fs * L.scale).toFixed(1) + 'px', 'important');
-        el.style.setProperty('line-height', String(L.lh), 'important');
-        el.setAttribute('data-jj-fs', '');
-        // 1.17.0：「1.2萬」這種數字放大後會被擠成兩行
-        if (/^[\d.,]+\s*[萬千億KMB]?$/.test(el.textContent.trim())) el.setAttribute('data-jj-num', '');
-      }
+    }
+    for (const [el, fs, box] of todo) {
+      if (box) box.style.setProperty('line-height', (fs * L.scale * L.lh).toFixed(1) + 'px', 'important');
+      el.style.setProperty('font-size', (fs * L.scale).toFixed(1) + 'px', 'important');
+      el.style.setProperty('line-height', String(L.lh), 'important');
+      el.setAttribute('data-jj-fs', '');
+      // 1.17.0：「1.2萬」這種數字放大後會被擠成兩行
+      if (/^[\d.,]+\s*[萬千億KMB]?$/.test(el.textContent.trim())) el.setAttribute('data-jj-num', '');
     }
   }
   // 1.13.1：網址加 #jjDebug，6 秒後在畫面上方顯示診斷（找到幾篇、內文元素與字級），方便在手機上查
@@ -300,7 +300,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.18.10 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.18.11 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -383,6 +383,7 @@
       seen.clear(); seenList = []; hideSet.clear();
       try { localStorage.removeItem(KEY); } catch (e) {}
       document.querySelectorAll('[data-jj-seen-hidden]').forEach(el => { el.style.display = ''; el.removeAttribute('data-jj-seen-hidden'); });
+      work(posts());
       toast('已清除看過的記錄');
     });
     GM_registerMenuCommand(paused ? '恢復跳過看過的' : '暫停跳過看過的', () => {
@@ -549,7 +550,8 @@
     const a = hideAds(list);
     watch(list);
     const n = hideSeen(false, list);
-    widenPosts(list); scaleText(list); blackFb(list);
+    const show = list.filter(el => !isHid(el)); // 1.18.11：藏起來的不用排版面，省下來給滑動
+    widenPosts(show); scaleText(show); blackFb(show);
     if (n || a) {
       loadHidden += n; loadAds += a; clearTimeout(loadToastTimer);
       loadToastTimer = setTimeout(() => {
@@ -619,34 +621,76 @@
   // 1.17.0（使用者 12-23「loading 很慢」）：整批都看過、全藏掉時，網站的「快到底了」偵測不會再觸發，會一直轉圈。
   // 不夠一頁就把藏起來的先佔位（看不見）一下再收起來，讓網站以為捲動過、去載下一批；空的時候每 0.2 秒試一次，1.8 秒還是空的就先顯示看過的
   addStyle('[data-jj-peek][data-jj-seen-hidden],[data-jj-peek][data-jj-ad]{display:block!important;height:auto!important;max-height:none!important;visibility:hidden!important}');
-  let kicks = 0, kickPosts = -1, emptyAt = 0, kickAt = 0, tFirst = 0, tShow = 0, kickLook = 0;
+  // 1.18.11（使用者 01-02「一閃一閃，就覺得很卡」）：撐開再收回時，貼文下面的轉圈會被推走又彈回來，頁面高度忽大忽小。
+  // Threads 是看「最後一篇下面那個轉圈」離畫面 2000px 內就載下一批，所以只要把轉圈移開一下再放回，貼文和頁高都不動；
+  // 轉圈本身藏起來，用一個固定不動的「載入中」代替（裡面有按鈕或貼文的不藏，例如「重試」）
+  addStyle('[data-jj-tail]:not(:has(button,[role="button"],a,' + POST + ')){visibility:hidden!important}[data-jj-tail][data-jj-away]{transform:translateY(-99999px)!important}');
+  let away = false;
+  function nudge(last) {
+    const t = [];
+    for (let n = last && last.nextElementSibling; n; n = n.nextElementSibling) if (!n.matches(POST) && !n.querySelector(POST)) t.push(n);
+    if (!t.length || away) return away;
+    away = true;
+    t.forEach(n => { n.setAttribute('data-jj-tail', ''); n.setAttribute('data-jj-away', ''); });
+    setTimeout(() => { away = false; t.forEach(n => n.removeAttribute('data-jj-away')); }, 50);
+    return true;
+  }
+  let waitEl = null, waitOn = false;
+  function waiting(on) {
+    if (SITE !== 'th' || on === waitOn || !document.body) return;
+    waitOn = on;
+    if (!waitEl) {
+      waitEl = document.createElement('div'); waitEl.textContent = '載入中…';
+      waitEl.style.cssText = 'position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:2147483645;color:#999;font:14px/1.4 system-ui,sans-serif;pointer-events:none;opacity:0;transition:opacity .25s';
+    }
+    if (!waitEl.isConnected) { document.body.appendChild(waitEl); waitEl.offsetWidth; }
+    waitEl.style.transitionDelay = on ? '.3s' : '0s'; // 很快就載到的不顯示，免得又閃一下
+    waitEl.style.opacity = on ? '1' : '0';
+  }
+  // 手指碰著時不撐開；撐開到一半碰到就馬上收回，不然會滑進空白再被彈回來
+  let touching = false, peeked = null;
+  const unpeek = () => { if (!peeked) return; const a = peeked; peeked = null; a.forEach(el => el.removeAttribute('data-jj-peek')); dispatchEvent(new Event('scroll')); };
+  addEventListener('touchstart', () => { touching = true; unpeek(); }, { passive: true, capture: true });
+  for (const t of ['touchend', 'touchcancel']) addEventListener(t, e => { touching = e.touches.length > 0; }, { passive: true, capture: true });
+  let kickNow = false, kicks = 0, kickPosts = -1, emptyAt = 0, kickAt = 0, tFirst = 0, tShow = 0, kickLook = 0;
   function kickLoad() {
     if (paused || !isFeed() || document.hidden || FB_DESKTOP) return;
-    if (scrolling() || (tShow && !emptyAt && performance.now() - kickLook < 600)) return;
-    kickLook = performance.now();
+    if (peeked || (SITE !== 'th' && (touching || scrolling())) || (tShow && !emptyAt && !kickNow && performance.now() - kickLook < 600)) return;
+    kickLook = performance.now(); kickNow = false;
     const all = posts(), hid = all.filter(el => el.hasAttribute('data-jj-seen-hidden')), ads = all.filter(el => el.hasAttribute('data-jj-ad'));
     if (all.length && !tFirst) tFirst = performance.now();
-    if (!hid.length && !ads.length) { kicks = 0; emptyAt = 0; if (all.length && !tShow) tShow = performance.now(); return; }
+    if (!hid.length && !ads.length) { waiting(false); kicks = 0; emptyAt = 0; if (all.length && !tShow) tShow = performance.now(); return; }
     const vis = all.filter(el => !el.hasAttribute('data-jj-seen-hidden') && !el.hasAttribute('data-jj-ad') && el.offsetHeight > 0);
     if (vis.length) { emptyAt = 0; if (!tShow) tShow = performance.now(); } else if (!emptyAt) emptyAt = performance.now();
     const last = vis[vis.length - 1];
-    if (last && last.getBoundingClientRect().bottom > innerHeight * 1.2) { kicks = 0; return; }
+    const end = last ? last.getBoundingClientRect().bottom : 0;
+    waiting(end < innerHeight - 60 && !(vis.length && kicks >= 10));
+    if (SITE === 'th') {
+      if (end > innerHeight + 2000) { kicks = 0; return; }
+      if (all.length !== kickPosts) { kickPosts = all.length; kicks = 0; kickAt = Math.min(kickAt, performance.now() - 300); }
+      if (kicks < 6 && performance.now() - kickAt < 600) return;
+      if (kicks < 6 && (vis.length || performance.now() - emptyAt < 1800) && nudge(all[all.length - 1])) { kicks++; kickAt = performance.now(); return; }
+      if (touching || scrolling()) return; // 移開轉圈沒用才走舊辦法，而且手停著才做
+    }
+    if (last && end > innerHeight * 1.2) { kicks = 0; return; }
     // 1.17.1：只撐開最後一篇看得到的「下面」那些；上面的一撐開，畫面會整個跳掉
     const peek = [...hid, ...ads].filter(el => !last || (last.compareDocumentPosition(el) & 4));
     if (!peek.length || (SITE === 'ig' && vis.length)) return; // IG 藏的還在原位，有貼文看得到就不用撐開
     if (all.length !== kickPosts) { kickPosts = all.length; if (vis.length) kicks = 0; }
-    if (vis.length ? kicks >= 6 : hid.length && performance.now() - emptyAt > 1800) {
+    if (vis.length ? kicks >= (SITE === 'th' ? 10 : 6) : hid.length && performance.now() - emptyAt > 1800) {
       if (vis.length) return;
       for (const el of hid) { hideSet.delete(postId(el)); el.style.display = ''; el.removeAttribute('data-jj-seen-hidden'); }
+      work(hid); waiting(false);
       kicks = 0; emptyAt = 0; toast('目前沒有新貼文，先顯示看過的');
       return;
     }
     if (performance.now() - kickAt < (vis.length ? 600 : performance.now() - emptyAt > 4000 ? 1500 : 0)) return;
     kicks++; kickAt = performance.now();
-    peek.forEach(el => el.setAttribute('data-jj-peek', ''));
-    setTimeout(() => { peek.forEach(el => el.removeAttribute('data-jj-peek')); dispatchEvent(new Event('scroll')); }, 70);
+    peeked = peek; peek.forEach(el => el.setAttribute('data-jj-peek', ''));
+    setTimeout(unpeek, 70);
   }
-  setInterval(() => cost(kickLoad), 200);
+  if (SITE === 'th') addEventListener('scroll', e => { if (e.isTrusted) unpeek(); }, { passive: true, capture: true });
+  setInterval(() => cost(kickLoad), SITE === 'th' ? 100 : 200);
   // 1.17.2（使用者 12-23「滑一滑全黑」）：IG 在還沒畫的貼文處墊一大塊 padding，快滑會衝過最後一篇、掉進空白，
   // 那裡沒有貼文「出現」，IG 就永遠不補。下面的墊高拿掉，滑再快也停在最後一篇；真的跑到沒貼文的地方就拉回最近一篇
   if (SITE === 'ig') {
@@ -698,6 +742,12 @@
       }
     }
     needSweep = appCheck = true;
+    // 1.18.11：新長出來、或字數變了的貼文，在畫到螢幕上之前就藏好、排好。1.15.0 起最慢要等 100ms，
+    // 所以看過的會先冒出來再消失、沒看過的會先用原本的版面畫一次再跳。IG、FB 照舊（FB 認貼文要量高度，很貴）
+    if (SITE === 'th') {
+      const now = [...dirty].filter(el => { const n = el.textContent.length; if (n < 2 || el._jjNow === n) return false; el._jjNow = n; return true; });
+      if (now.length) { work(now); if (now.some(isHid)) kickNow = true; }
+    }
     if (dirty.size || outside) queueFast();
   }));
   function start() { mo.observe(document.documentElement, { childList: true, subtree: true }); tick(); }
