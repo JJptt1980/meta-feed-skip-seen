@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Meta 動態：快速下拉、跳過看過的
 // @namespace    jjptt.phone-cleanup
-// @version      1.18.11
+// @version      1.18.12
 // @description  Facebook、Instagram、Threads 首頁動態（手機和電腦的 Firefox 都能用）：藏掉廣告（贊助貼文）；記住看過的貼文，下次出現自動藏起來；在最上面下拉時不重新載入整頁：FB、IG 直接藏掉看過的、露出後面還沒看的；Threads 會抓一批新串文、看過的照樣藏掉。
 // @match        https://m.facebook.com/*
 // @match        https://www.facebook.com/*
@@ -300,7 +300,7 @@
     setTimeout(() => {
       const ps = posts();
       const p0 = ps.find(x => x.textContent.length > 40);
-      let info = 'v1.18.11 layout=' + (layout || '原本') + ' posts=' + ps.length;
+      let info = 'v1.18.12 layout=' + (layout || '原本') + ' posts=' + ps.length;
       if (p0) {
         const w = document.createTreeWalker(p0, NodeFilter.SHOW_TEXT); let best = null;
         for (let t = w.nextNode(); t; t = w.nextNode()) if (!best || t.nodeValue.length > best.nodeValue.length) best = t;
@@ -624,15 +624,22 @@
   // 1.18.11（使用者 01-02「一閃一閃，就覺得很卡」）：撐開再收回時，貼文下面的轉圈會被推走又彈回來，頁面高度忽大忽小。
   // Threads 是看「最後一篇下面那個轉圈」離畫面 2000px 內就載下一批，所以只要把轉圈移開一下再放回，貼文和頁高都不動；
   // 轉圈本身藏起來，用一個固定不動的「載入中」代替（裡面有按鈕或貼文的不藏，例如「重試」）
-  addStyle('[data-jj-tail]:not(:has(button,[role="button"],a,' + POST + ')){visibility:hidden!important}[data-jj-tail][data-jj-away]{transform:translateY(-99999px)!important}');
+  addStyle('[data-jj-tail]:not(:has(button,[role="button"],a,' + POST + ')){visibility:hidden!important}[data-jj-tail][data-jj-away]{transform:translateY(-99999px)!important;pointer-events:none!important}[data-jj-tail][data-jj-away="near"]{transform:translateY(var(--jj-up))!important;visibility:hidden!important}');
+  // 1.18.12（手機錄影量到的真因）：快滑一下就超過 2000px，每 2～3 秒滑到底一次，下半黑 0.2～1.9 秒，下一批才一次冒出來。
+  // 所以離底還有 AHEAD 就先催：轉圈先移走（網站以為離開了），再移到畫面邊上（網站以為快到底了），最後放回原位
+  const AHEAD = 6000;
   let away = false;
-  function nudge(last) {
+  function nudge(last, end) {
     const t = [];
     for (let n = last && last.nextElementSibling; n; n = n.nextElementSibling) if (!n.matches(POST) && !n.querySelector(POST)) t.push(n);
     if (!t.length || away) return away;
     away = true;
     t.forEach(n => { n.setAttribute('data-jj-tail', ''); n.setAttribute('data-jj-away', ''); });
-    setTimeout(() => { away = false; t.forEach(n => n.removeAttribute('data-jj-away')); }, 50);
+    setTimeout(() => {
+      const near = end > innerHeight + 1000;
+      t.forEach(n => { if (near) n.style.setProperty('--jj-up', Math.round(innerHeight - end) + 'px'); n.setAttribute('data-jj-away', near ? 'near' : ''); if (!near) n.removeAttribute('data-jj-away'); });
+      setTimeout(() => { away = false; t.forEach(n => { n.removeAttribute('data-jj-away'); n.style.removeProperty('--jj-up'); }); }, near ? 80 : 0);
+    }, 50);
     return true;
   }
   let waitEl = null, waitOn = false;
@@ -666,10 +673,10 @@
     const end = last ? last.getBoundingClientRect().bottom : 0;
     waiting(end < innerHeight - 60 && !(vis.length && kicks >= 10));
     if (SITE === 'th') {
-      if (end > innerHeight + 2000) { kicks = 0; return; }
+      if (end > innerHeight + AHEAD) { kicks = 0; return; }
       if (all.length !== kickPosts) { kickPosts = all.length; kicks = 0; kickAt = Math.min(kickAt, performance.now() - 300); }
       if (kicks < 6 && performance.now() - kickAt < 600) return;
-      if (kicks < 6 && (vis.length || performance.now() - emptyAt < 1800) && nudge(all[all.length - 1])) { kicks++; kickAt = performance.now(); return; }
+      if (kicks < 6 && (vis.length || performance.now() - emptyAt < 1800) && nudge(all[all.length - 1], end)) { kicks++; kickAt = performance.now(); return; }
       if (touching || scrolling()) return; // 移開轉圈沒用才走舊辦法，而且手停著才做
     }
     if (last && end > innerHeight * 1.2) { kicks = 0; return; }
